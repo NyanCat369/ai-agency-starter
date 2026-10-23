@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const MODEL = "claude-opus-5-5";
 
-const client = new Anthropic();
+const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 export const RequestedSlotSchema = z.object({
   starts_at: z
