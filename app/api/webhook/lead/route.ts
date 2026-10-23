@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { LeadQualificationError, qualifyLead } from "@/lib/ai-qualifier";
+import { sendHotLeadAlert } from "@/lib/lead-alert";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "nodejs";
@@ -156,6 +157,17 @@ export async function POST(req: NextRequest) {
       .select("id");
     if (apptError) console.error("appointment insert failed", apptError);
     appointmentIds = appts?.map((a) => a.id) ?? [];
+  }
+
+  // 5. Alert by email on hot leads (best-effort; never fails the request).
+  if (q.temperature === "hot") {
+    await sendHotLeadAlert({
+      leadId: lead.id,
+      name: payload.name,
+      score: q.score,
+      summary: q.summary,
+      intent: q.intent,
+    });
   }
 
   return NextResponse.json(
