@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { LeadQualificationError, qualifyLead } from "@/lib/ai-qualifier";
@@ -20,7 +21,23 @@ const LeadPayloadSchema = z.object({
 
 export type LeadPayload = z.infer<typeof LeadPayloadSchema>;
 
+function isAuthorized(req: NextRequest): boolean {
+  const secret = process.env.WEBHOOK_SECRET;
+  if (!secret) {
+    // Allow unauthenticated calls only during local development.
+    return process.env.NODE_ENV !== "production";
+  }
+  const provided = req.headers.get("x-webhook-secret") ?? "";
+  const a = Buffer.from(provided);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function POST(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await req.json();
