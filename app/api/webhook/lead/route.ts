@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { LeadQualificationError, qualifyLead } from "@/lib/ai-qualifier";
@@ -132,6 +133,7 @@ export async function POST(req: NextRequest) {
     console.error("lead insert failed", leadError);
     return NextResponse.json({ error: "Failed to store lead" }, { status: 500 });
   }
+  revalidatePath("/dashboard");
 
   // 2. Open a conversation and log the inbound message.
   const { data: conversation, error: convError } = await supabase
