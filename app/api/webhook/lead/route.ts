@@ -22,6 +22,56 @@ const LeadPayloadSchema = z.object({
 
 export type LeadPayload = z.infer<typeof LeadPayloadSchema>;
 
+type TallyField = {
+  key?: string;
+  label?: string;
+  type?: string;
+  value?: unknown;
+  options?: { id: string; text: string }[];
+};
+
+// Tally fields are matched by label, so form questions can be worded freely
+// ("Full name", "Your email", "Time zone", ...).
+const TALLY_FIELD_MATCHERS: Record<"name" | "email" | "timezone" | "message", RegExp> = {
+  name: /^(?!.*company).*name/i,
+  email: /e-?mail/i,
+  timezone: /time\s*zone/i,
+  message: /message|question|details|comment/i,
+};
+
+function tallyFieldValue(field: TallyField): string | undefined {
+  const { value, options } = field;
+  if (typeof value === "string") return value.trim() || undefined;
+  if (typeof value === "number") return String(value);
+  // Dropdown / multiple-choice values are arrays of option ids.
+  if (Array.isArray(value)) {
+    const text = value
+      .map((v) => options?.find((o) => o.id === v)?.text ?? String(v))
+      .join(", ");
+    return text || undefined;
+  }
+  return undefined;
+}
+
+// Flattens a Tally webhook submission into the LeadPayload shape; any other
+// body is passed through unchanged.
+function parseIncomingBody(body: unknown): unknown {
+  if (!body || typeof body !== "object") return body;
+  const data = (body as { data?: { fields?: unknown; responseId?: string } }).data;
+  if (!data) return body;
+
+  const fields = Array.isArray(data.fields) ? (data.fields as TallyField[]) : [];
+  const flat: Record<string, string> = { source: "tally" };
+  if (data.responseId) flat.external_id = data.responseId;
+
+  for (const [key, matcher] of Object.entries(TALLY_FIELD_MATCHERS)) {
+    const field = fields.find((f) => f.label && matcher.test(f.label));
+    const value = field && tallyFieldValue(field);
+    if (value) flat[key] = value;
+  }
+  return flat;
+}
+
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET;
   if (!secret) {
@@ -46,7 +96,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
   }
 
-  const parsed = LeadPayloadSchema.safeParse(body);
+  const parsed = LeadPayloadSchema.safeParse(parseIncomingBody(body));
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid payload", issues: parsed.error.issues },
