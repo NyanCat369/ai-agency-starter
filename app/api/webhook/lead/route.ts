@@ -16,7 +16,7 @@ const LeadPayloadSchema = z.object({
   email: z.string().email().optional(),
   phone: z.string().optional(),
   company: z.string().optional(),
-  timezone: z.string().optional(),
+  timezone: z.string().min(1).optional().default("Europe/Ljubljana"),
   message: z.string().min(1, "message is required").max(20000),
 });
 
@@ -30,13 +30,17 @@ type TallyField = {
   options?: { id: string; text: string }[];
 };
 
-// Tally fields are matched by label, so form questions can be worded freely
-// ("Full name", "Your email", "Time zone", ...).
-const TALLY_FIELD_MATCHERS: Record<"name" | "email" | "timezone" | "message", RegExp> = {
-  name: /^(?!.*company).*name/i,
-  email: /e-?mail/i,
-  timezone: /time\s*zone/i,
-  message: /message|question|details|comment/i,
+// Tally fields are matched case-insensitively by label, so form questions can be
+// worded freely ("Full name", "Your email", ...). If no label matches, fall back
+// to the Tally field type. Timezone is optional; the schema supplies a default.
+const TALLY_FIELD_MATCHERS: Record<
+  "name" | "email" | "timezone" | "message",
+  { label: RegExp; type?: string }
+> = {
+  name: { label: /^(?!.*company).*name/i },
+  email: { label: /e-?mail/i, type: "INPUT_EMAIL" },
+  timezone: { label: /time\s*zone/i },
+  message: { label: /message|question|details|comment/i, type: "TEXTAREA" },
 };
 
 function tallyFieldValue(field: TallyField): string | undefined {
@@ -65,7 +69,9 @@ function parseIncomingBody(body: unknown): unknown {
   if (data.responseId) flat.external_id = data.responseId;
 
   for (const [key, matcher] of Object.entries(TALLY_FIELD_MATCHERS)) {
-    const field = fields.find((f) => f.label && matcher.test(f.label));
+    const field =
+      fields.find((f) => f.label && matcher.label.test(f.label)) ??
+      (matcher.type ? fields.find((f) => f.type === matcher.type) : undefined);
     const value = field && tallyFieldValue(field);
     if (value) flat[key] = value;
   }
