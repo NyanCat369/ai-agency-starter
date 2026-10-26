@@ -14,8 +14,8 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Lead Intake Agent",
-  description: "AI lead qualification and appointment booking",
+  title: "JKM Growth — AI Lead System",
+  description: "AI lead qualification and appointment booking for local businesses",
 };
 
 export default function RootLayout({
