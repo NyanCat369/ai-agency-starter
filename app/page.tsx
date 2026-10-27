@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Image from "next/image";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { submitLead, type LeadFormState } from "./actions";
 
@@ -200,29 +201,14 @@ const copy = {
 
 type Copy = (typeof copy)[Lang];
 
-function Logo() {
+function Logo({ src, priority = false }: { src: "/logo.png" | "/logo-white.png"; priority?: boolean }) {
+  // The artwork is 3:1 with the "JKM Growth Systems" wordmark baked in, so no text label is needed.
   return (
-    <a href="#top" className="flex items-center gap-2.5" aria-label="JKM Growth">
-      <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden="true">
-        <defs>
-          <linearGradient id="jkm-logo" x1="0" y1="32" x2="32" y2="0" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#10b981" />
-            <stop offset="1" stopColor="#22d3ee" />
-          </linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="8" fill="url(#jkm-logo)" />
-        <path
-          d="M8 21.5 13.5 16l3.5 3.5L24 12.5M24 12.5h-4.5M24 12.5V17"
-          fill="none"
-          stroke="#09090b"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span className="text-lg font-semibold tracking-tight text-zinc-50">
-        JKM <span className="text-emerald-400">Growth</span>
-      </span>
+    <a
+      href="#top"
+      className="-my-1 flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+    >
+      <Image src={src} alt="JKM Growth Systems" width={2172} height={724} priority={priority} className="h-11 w-auto sm:h-12" />
     </a>
   );
 }
@@ -268,30 +254,74 @@ function CheckIcon() {
   );
 }
 
+/** Staggers a `motion-safe:animate-fade-up` entrance; reduced-motion users see content immediately. */
+const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
+
 function HeroCard({ t }: { t: Copy["hero"]["card"] }) {
   return (
-    <div className="relative rounded-2xl bg-zinc-900/80 p-5 shadow-2xl shadow-emerald-500/5 ring-1 ring-zinc-800 backdrop-blur">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wider text-zinc-500">{t.title}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-medium text-orange-300 ring-1 ring-inset ring-orange-500/30">
-          <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
-          {t.hot}
-        </span>
-      </div>
-      <p className="mt-4 text-sm font-medium text-zinc-100">{t.lead}</p>
-      <p className="mt-2 rounded-lg bg-zinc-950/60 p-3 text-sm text-zinc-300 ring-1 ring-zinc-800">“{t.message}”</p>
-      <div className="mt-4">
-        <div className="flex justify-between text-xs text-zinc-400">
-          <span>{t.score}</span>
-          <span className="font-mono text-zinc-200">92 / 100</span>
+    <div className="relative motion-safe:animate-fade-up" style={delay(200)}>
+      {/* Ambient halo behind the glass */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-gradient-to-tr from-blue-500/30 via-cyan-400/25 to-emerald-400/30 blur-3xl motion-safe:animate-glow"
+      />
+      <div className="relative motion-safe:animate-float">
+        {/* 1px gradient border wrapping the glass panel */}
+        <div className="rounded-2xl bg-gradient-to-br from-white/25 via-white/5 to-emerald-400/30 p-px shadow-[0_0_60px_-12px_rgba(34,211,238,0.45)]">
+          <div className="relative overflow-hidden rounded-[15px] bg-zinc-900/60 p-5 backdrop-blur-xl sm:p-6">
+            {/* Top sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white/[0.07] to-transparent"
+            />
+            <div className="relative flex items-center justify-between motion-safe:animate-fade-up" style={delay(450)}>
+              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">{t.title}</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-medium text-orange-300 ring-1 ring-inset ring-orange-500/30">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75 motion-safe:animate-ping" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-orange-400" />
+                </span>
+                {t.hot}
+              </span>
+            </div>
+            <div className="relative mt-4 flex items-center gap-3 motion-safe:animate-fade-up" style={delay(600)}>
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-emerald-400 text-sm font-semibold text-zinc-950"
+              >
+                MK
+              </span>
+              <p className="text-sm font-medium text-zinc-100">{t.lead}</p>
+            </div>
+            <p
+              className="relative mt-3 rounded-xl bg-white/[0.04] p-3 text-sm text-zinc-300 ring-1 ring-inset ring-white/10 motion-safe:animate-fade-up"
+              style={delay(750)}
+            >
+              “{t.message}”
+            </p>
+            <div className="relative mt-4 motion-safe:animate-fade-up" style={delay(900)}>
+              <div className="flex justify-between text-xs text-zinc-400">
+                <span>{t.score}</span>
+                <span className="font-mono text-zinc-200">92 / 100</span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div className="relative h-full w-[92%] origin-left overflow-hidden rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 shadow-[0_0_12px_rgba(34,211,238,0.6)] motion-safe:animate-grow">
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent motion-safe:animate-shimmer motion-reduce:hidden"
+                  />
+                </div>
+              </div>
+            </div>
+            <div
+              className="relative mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300 ring-1 ring-inset ring-emerald-500/25 motion-safe:animate-fade-up"
+              style={delay(1100)}
+            >
+              <CheckIcon />
+              {t.booked}
+            </div>
+          </div>
         </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-          <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400" />
-        </div>
-      </div>
-      <div className="mt-4 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300 ring-1 ring-inset ring-emerald-500/20">
-        <CheckIcon />
-        {t.booked}
       </div>
     </div>
   );
@@ -312,21 +342,18 @@ function PriceCard({
   features: readonly string[];
   badge?: string;
 }) {
-  return (
-    <div
-      className={`relative flex flex-col rounded-2xl p-6 ring-1 sm:p-8 ${
-        badge ? "bg-zinc-900 ring-emerald-500/50" : "bg-zinc-900/60 ring-zinc-800"
-      }`}
-    >
-      {badge && (
-        <span className="absolute -top-3 left-6 rounded-full bg-emerald-500 px-3 py-0.5 text-xs font-semibold text-zinc-950">
-          {badge}
-        </span>
-      )}
+  const body = (
+    <>
       <h3 className="text-lg font-semibold text-zinc-50">{name}</h3>
       <p className="mt-1 text-sm text-zinc-400">{desc}</p>
       <p className="mt-6 flex items-baseline gap-2">
-        <span className="text-4xl font-semibold tracking-tight text-zinc-50">{price}</span>
+        <span
+          className={`text-4xl font-semibold tracking-tight ${
+            badge ? "bg-gradient-to-r from-blue-400 via-cyan-300 to-emerald-300 bg-clip-text text-transparent" : "text-zinc-50"
+          }`}
+        >
+          {price}
+        </span>
         <span className="text-sm text-zinc-400">{period}</span>
       </p>
       <ul className="mt-6 space-y-3 text-sm text-zinc-300">
@@ -337,6 +364,33 @@ function PriceCard({
           </li>
         ))}
       </ul>
+    </>
+  );
+
+  if (!badge) {
+    return (
+      <div className="relative flex flex-col rounded-2xl bg-zinc-900/60 p-6 ring-1 ring-zinc-800 transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-8">
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+      {/* Ambient gradient glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-3 rounded-[1.75rem] bg-[linear-gradient(120deg,#3b82f6,#22d3ee,#34d399,#3b82f6)] bg-[length:300%_300%] opacity-40 blur-2xl transition-opacity duration-500 group-hover:opacity-60 motion-safe:animate-gradient-pan"
+      />
+      {/* Animated 1px gradient border */}
+      <div className="relative h-full rounded-2xl bg-[linear-gradient(120deg,#3b82f6,#22d3ee,#34d399,#3b82f6)] bg-[length:300%_300%] p-px motion-safe:animate-gradient-pan">
+        <div className="relative flex h-full flex-col rounded-[15px] bg-zinc-950/90 p-6 backdrop-blur-xl sm:p-8">
+          <span className="absolute -top-3 left-6 rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 px-3 py-0.5 text-xs font-semibold text-zinc-950 shadow-[0_0_20px_rgba(34,211,238,0.5)]">
+            {badge}
+          </span>
+          {body}
+        </div>
+      </div>
     </div>
   );
 }
@@ -445,9 +499,9 @@ export default function Home() {
 
   return (
     <div id="top" className="min-h-screen overflow-x-hidden bg-zinc-950 text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <Logo />
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-zinc-950/70 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+          <Logo src="/logo.png" priority />
           <nav className="hidden items-center gap-6 text-sm text-zinc-400 md:flex">
             <a href="#how" className="hover:text-zinc-100">{t.nav.how}</a>
             <a href="#pricing" className="hover:text-zinc-100">{t.nav.pricing}</a>
@@ -483,39 +537,50 @@ export default function Home() {
       <main>
         {/* Hero */}
         <section className="relative">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-[480px] max-w-4xl rounded-full bg-gradient-to-tr from-emerald-500/20 via-cyan-500/10 to-transparent blur-3xl"
-          />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="absolute -top-40 left-1/2 h-[480px] w-[min(56rem,100%)] -translate-x-1/2 rounded-full bg-gradient-to-tr from-blue-600/25 via-cyan-500/15 to-emerald-500/20 blur-3xl motion-safe:animate-glow" />
+            <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" />
+          </div>
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:py-28">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-white/10 backdrop-blur motion-safe:animate-fade-up">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" />
                 {t.hero.eyebrow}
               </span>
-              <h1 className="mt-6 text-balance text-4xl font-semibold tracking-tight text-zinc-50 sm:text-5xl lg:text-6xl">
+              <h1
+                className="mt-6 text-balance bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-4xl font-semibold tracking-tight text-transparent motion-safe:animate-fade-up sm:text-5xl lg:text-6xl"
+                style={delay(100)}
+              >
                 {t.hero.title}
               </h1>
-              <p className="mt-6 max-w-xl text-pretty text-lg text-zinc-400">{t.hero.subtitle}</p>
-              <div className="mt-8 flex flex-wrap gap-3">
+              <p className="mt-6 max-w-xl text-pretty text-lg text-zinc-400 motion-safe:animate-fade-up" style={delay(200)}>
+                {t.hero.subtitle}
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3 motion-safe:animate-fade-up" style={delay(300)}>
                 <a
                   href="#contact"
-                  className="rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 px-5 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_30px_-6px_rgba(34,211,238,0.6)] transition-shadow duration-300 hover:shadow-[0_0_40px_-4px_rgba(34,211,238,0.8)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
                 >
                   {t.hero.primary}
+                  <span aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none">
+                    →
+                  </span>
                 </a>
                 <a
                   href="#pricing"
-                  className="rounded-lg px-5 py-3 text-sm font-semibold text-zinc-100 ring-1 ring-inset ring-zinc-700 hover:bg-zinc-900"
+                  className="rounded-lg bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 ring-1 ring-inset ring-white/15 backdrop-blur transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                 >
                   {t.hero.secondary}
                 </a>
               </div>
-              <dl className="mt-10 grid max-w-md grid-cols-3 gap-4">
+              <dl
+                className="mt-10 grid max-w-md grid-cols-3 divide-x divide-white/10 rounded-xl bg-white/[0.03] py-3 ring-1 ring-inset ring-white/10 backdrop-blur motion-safe:animate-fade-up"
+                style={delay(400)}
+              >
                 {t.hero.stats.map((s) => (
-                  <div key={s.label}>
-                    <dt className="text-xs text-zinc-500">{s.label}</dt>
-                    <dd className="mt-1 font-mono text-lg font-semibold text-zinc-100">{s.value}</dd>
+                  <div key={s.label} className="flex flex-col-reverse px-4">
+                    <dt className="text-xs text-zinc-400">{s.label}</dt>
+                    <dd className="mb-1 font-mono text-lg font-semibold text-zinc-100">{s.value}</dd>
                   </div>
                 ))}
               </dl>
@@ -546,7 +611,7 @@ export default function Home() {
         <section id="pricing" className="scroll-mt-16 border-t border-zinc-900 py-20 sm:py-24">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <SectionHeading title={t.pricing.title} subtitle={t.pricing.subtitle} />
-            <div className="mt-12 grid gap-6 md:grid-cols-2">
+            <div className="mt-12 grid gap-8 md:grid-cols-2 md:gap-6">
               <PriceCard
                 name={t.pricing.setup.name}
                 price="€1.000"
@@ -605,7 +670,7 @@ export default function Home() {
 
       <footer className="border-t border-zinc-900">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-zinc-500 sm:flex-row sm:px-6">
-          <Logo />
+          <Logo src="/logo-white.png" />
           <p>
             © {new Date().getFullYear()} JKM Growth. {t.footer}
           </p>
