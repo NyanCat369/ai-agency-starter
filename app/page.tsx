@@ -263,12 +263,11 @@ function HeroCard({ t }: { t: Copy["hero"]["card"] }) {
       {/* Ambient halo behind the glass */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-gradient-to-tr from-blue-500/30 via-cyan-400/25 to-emerald-400/30 blur-3xl motion-safe:animate-glow"
+        className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-gradient-to-tr from-cyan-500/20 via-teal-400/10 to-blue-500/20 blur-3xl motion-safe:animate-glow"
       />
       <div className="relative motion-safe:animate-float">
-        {/* 1px gradient border wrapping the glass panel */}
-        <div className="rounded-2xl bg-gradient-to-br from-white/25 via-white/5 to-emerald-400/30 p-px shadow-[0_0_60px_-12px_rgba(34,211,238,0.45)]">
-          <div className="relative overflow-hidden rounded-[15px] bg-zinc-900/60 p-5 backdrop-blur-xl sm:p-6">
+        <div className="group/card transition-transform duration-300 ease-out hover:-translate-y-1 hover:scale-[1.01] motion-reduce:transition-none motion-reduce:hover:transform-none">
+          <div className="relative overflow-hidden rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-5 shadow-[0_0_50px_-12px_rgba(6,182,212,0.15)] backdrop-blur-xl transition-[border-color,box-shadow] duration-300 group-hover/card:border-cyan-500/30 group-hover/card:shadow-[0_0_60px_-10px_rgba(6,182,212,0.3)] sm:p-6">
             {/* Top sheen */}
             <div
               aria-hidden="true"
@@ -349,7 +348,7 @@ function PriceCard({
       <p className="mt-6 flex items-baseline gap-2">
         <span
           className={`text-4xl font-semibold tracking-tight ${
-            badge ? "bg-gradient-to-r from-blue-400 via-cyan-300 to-emerald-300 bg-clip-text text-transparent" : "text-zinc-50"
+            badge ? "bg-gradient-to-r from-cyan-300 via-teal-300 to-blue-400 bg-clip-text text-transparent" : "text-zinc-50"
           }`}
         >
           {price}
@@ -369,23 +368,23 @@ function PriceCard({
 
   if (!badge) {
     return (
-      <div className="relative flex flex-col rounded-2xl bg-zinc-900/60 p-6 ring-1 ring-zinc-800 transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-8">
+      <div className="relative flex flex-col rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-6 backdrop-blur-xl transition-all duration-300 ease-out hover:-translate-y-1 hover:border-zinc-700/80 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-8">
         {body}
       </div>
     );
   }
 
   return (
-    <div className="group relative transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-      {/* Ambient gradient glow */}
+    <div className="group relative transition-all duration-300 ease-out hover:-translate-y-2 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+      {/* Ambient gradient glow, brightens on hover */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-3 rounded-[1.75rem] bg-[linear-gradient(120deg,#3b82f6,#22d3ee,#34d399,#3b82f6)] bg-[length:300%_300%] opacity-40 blur-2xl transition-opacity duration-500 group-hover:opacity-60 motion-safe:animate-gradient-pan"
+        className="pointer-events-none absolute -inset-3 rounded-[1.75rem] bg-gradient-to-r from-cyan-500 via-teal-500 to-blue-500 opacity-20 blur-2xl transition-opacity duration-300 ease-out group-hover:opacity-40"
       />
-      {/* Animated 1px gradient border */}
-      <div className="relative h-full rounded-2xl bg-[linear-gradient(120deg,#3b82f6,#22d3ee,#34d399,#3b82f6)] bg-[length:300%_300%] p-px motion-safe:animate-gradient-pan">
-        <div className="relative flex h-full flex-col rounded-[15px] bg-zinc-950/90 p-6 backdrop-blur-xl sm:p-8">
-          <span className="absolute -top-3 left-6 rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 px-3 py-0.5 text-xs font-semibold text-zinc-950 shadow-[0_0_20px_rgba(34,211,238,0.5)]">
+      {/* Active 1px gradient border: the gradient pans and the glow breathes */}
+      <div className="relative h-full rounded-2xl bg-gradient-to-r from-cyan-500 via-teal-500 to-blue-500 bg-[length:200%_200%] p-[1px] shadow-[0_0_30px_-5px_rgba(20,184,166,0.3)] motion-safe:animate-[gradient-pan_8s_ease_infinite,border-glow_4s_ease-in-out_infinite]">
+        <div className="relative flex h-full flex-col rounded-[15px] bg-zinc-950/95 p-6 backdrop-blur-xl sm:p-8">
+          <span className="absolute -top-3 left-6 rounded-full bg-gradient-to-r from-cyan-400 via-teal-400 to-blue-400 px-3 py-0.5 text-xs font-semibold text-zinc-950 shadow-[0_0_20px_rgba(20,184,166,0.5)]">
             {badge}
           </span>
           {body}
@@ -498,20 +497,36 @@ export default function Home() {
   };
 
   return (
-    <div id="top" className="min-h-screen overflow-x-hidden bg-zinc-950 text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-zinc-950/70 backdrop-blur-xl">
+    <div id="top" className="relative isolate min-h-screen overflow-x-hidden bg-obsidian text-zinc-100">
+      {/* Fixed ambient glow that stays put while the page scrolls */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-cyan-900/30 via-zinc-950/80 to-zinc-950" />
+        <div className="absolute -bottom-40 -right-40 h-[32rem] w-[32rem] rounded-full bg-[radial-gradient(circle,_var(--tw-gradient-stops))] from-teal-900/20 to-transparent blur-3xl" />
+      </div>
+
+      <header className="sticky top-0 z-30 border-b border-zinc-800/40 bg-zinc-950/70 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
           <Logo src="/logo.png" priority />
-          <nav className="hidden items-center gap-6 text-sm text-zinc-400 md:flex">
-            <a href="#how" className="hover:text-zinc-100">{t.nav.how}</a>
-            <a href="#pricing" className="hover:text-zinc-100">{t.nav.pricing}</a>
-            <a href="#contact" className="hover:text-zinc-100">{t.nav.contact}</a>
+          <nav className="hidden items-center gap-1 text-sm text-zinc-400 md:flex">
+            {(["how", "pricing", "contact"] as const).map((id) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className="group relative rounded-md px-3 py-1.5 transition-colors duration-200 hover:text-zinc-50"
+              >
+                {t.nav[id]}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-3 -bottom-px h-px origin-left scale-x-0 bg-gradient-to-r from-cyan-400 to-teal-400 transition-transform duration-300 ease-out group-hover:scale-x-100"
+                />
+              </a>
+            ))}
           </nav>
           <div className="flex items-center gap-3">
             <LangToggle lang={lang} onChange={changeLang} />
             <a
               href="#contact"
-              className="hidden rounded-full bg-zinc-100 px-4 py-1.5 text-sm font-semibold text-zinc-950 hover:bg-white sm:inline-block"
+              className="hidden rounded-full bg-zinc-100 px-4 py-1.5 text-sm font-semibold text-zinc-950 shadow-[0_0_0_0_rgba(6,182,212,0)] transition-all duration-300 ease-out hover:bg-white hover:shadow-[0_0_24px_-4px_rgba(6,182,212,0.6)] sm:inline-block"
             >
               {t.nav.cta}
             </a>
@@ -538,7 +553,7 @@ export default function Home() {
         {/* Hero */}
         <section className="relative">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="absolute -top-40 left-1/2 h-[480px] w-[min(56rem,100%)] -translate-x-1/2 rounded-full bg-gradient-to-tr from-blue-600/25 via-cyan-500/15 to-emerald-500/20 blur-3xl motion-safe:animate-glow" />
+            <div className="absolute -top-40 left-1/2 h-[480px] w-[min(56rem,100%)] -translate-x-1/2 rounded-full bg-gradient-to-tr from-cyan-600/20 via-teal-500/10 to-blue-600/20 blur-3xl motion-safe:animate-glow" />
             <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" />
           </div>
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:py-28">
@@ -590,7 +605,7 @@ export default function Home() {
         </section>
 
         {/* How it works */}
-        <section id="how" className="scroll-mt-16 border-t border-zinc-900 py-20 sm:py-24">
+        <section id="how" className="scroll-mt-16 border-t border-zinc-800/40 py-20 sm:py-24">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <SectionHeading title={t.how.title} subtitle={t.how.subtitle} />
             <ol className="mt-12 grid gap-6 md:grid-cols-3">
@@ -608,7 +623,7 @@ export default function Home() {
         </section>
 
         {/* Pricing */}
-        <section id="pricing" className="scroll-mt-16 border-t border-zinc-900 py-20 sm:py-24">
+        <section id="pricing" className="scroll-mt-16 border-t border-zinc-800/40 py-20 sm:py-24">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <SectionHeading title={t.pricing.title} subtitle={t.pricing.subtitle} />
             <div className="mt-12 grid gap-8 md:grid-cols-2 md:gap-6">
@@ -658,7 +673,7 @@ export default function Home() {
         </section>
 
         {/* Contact / lead form */}
-        <section id="contact" className="scroll-mt-16 border-t border-zinc-900 py-20 sm:py-24">
+        <section id="contact" className="scroll-mt-16 border-t border-zinc-800/40 py-20 sm:py-24">
           <div className="mx-auto max-w-3xl px-4 sm:px-6">
             <SectionHeading title={t.contact.title} subtitle={t.contact.subtitle} />
             <div className="mt-12">
@@ -668,11 +683,16 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-zinc-900">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-zinc-500 sm:flex-row sm:px-6">
+      <footer className="border-t border-zinc-800/40 bg-zinc-950/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-4 py-10 text-sm sm:flex-row sm:px-6">
           <Logo src="/logo-white.png" />
-          <p>
-            © {new Date().getFullYear()} JKM Growth. {t.footer}
+          <nav className="flex gap-6 text-zinc-300">
+            <a href="#how" className="transition-colors hover:text-white">{t.nav.how}</a>
+            <a href="#pricing" className="transition-colors hover:text-white">{t.nav.pricing}</a>
+            <a href="#contact" className="transition-colors hover:text-white">{t.nav.contact}</a>
+          </nav>
+          <p className="text-zinc-300">
+            © {new Date().getFullYear()} <span className="font-medium text-white">JKM Growth</span>. {t.footer}
           </p>
         </div>
       </footer>
