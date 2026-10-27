@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import SmoothScroll from "@/components/smooth-scroll";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -14,8 +15,9 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "JKM Growth — AI Lead System",
-  description: "AI lead qualification and appointment booking for local businesses",
+  title: "JKM Growth — AI-Driven Outbound for UK MSPs",
+  description:
+    "Dedicated outbound acquisition engines that place qualified UK Managing Directors on the calendars of Managed IT Service Providers.",
 };
 
 export default function RootLayout({
@@ -24,11 +26,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" style={{ colorScheme: "dark" }}>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
+    <html lang="en-GB" className="dark" style={{ colorScheme: "dark" }}>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <SmoothScroll>{children}</SmoothScroll>
       </body>
     </html>
   );

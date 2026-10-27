@@ -35,7 +35,7 @@ export async function submitLead(_prev: LeadFormState, form: FormData): Promise<
 
   try {
     const result = await ingestLead(
-      { ...parsed.data, source: "website", channel: "web", timezone: "Europe/Ljubljana" },
+      { ...parsed.data, source: "website", channel: "web", timezone: "Europe/London" },
       { ...parsed.data, lang: field(form, "lang") ?? "sl" },
     );
     return result.status >= 500 ? { status: "error", error: "server" } : { status: "success" };
