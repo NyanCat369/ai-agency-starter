@@ -14,12 +14,14 @@ import {
   Database,
   Filter,
   Lock,
+  Menu,
   Mail,
   Radar,
   Send,
   ShieldCheck,
   Server,
   Target,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { submitLead, type LeadFormState } from "./actions";
@@ -28,11 +30,31 @@ gsap.registerPlugin(ScrollTrigger);
 
 type CheckoutStatus = "success" | "cancelled" | "error" | null;
 
+// Section ids are kept as they were so existing links still work.
 const nav = [
-  { href: "#solutions", label: "Solutions" },
-  { href: "#engine", label: "Engine Architecture" },
+  { href: "#solutions", label: "What we do" },
+  { href: "#engine", label: "How it works" },
   { href: "#pricing", label: "Pricing" },
-  { href: "#audit", label: "Book Audit" },
+  { href: "#audit", label: "Request a call" },
+] as const;
+
+// Pain points the service addresses. Deliberately free of statistics.
+const painPoints = [
+  {
+    tag: "Referrals",
+    title: "Most new clients come from referrals",
+    body: "Referrals bring good clients, but you can't predict when the next one will arrive or plan growth around them.",
+  },
+  {
+    tag: "Hiring",
+    title: "A salesperson is a big commitment",
+    body: "Hiring means a full salary, recruitment time and months of ramp-up before the first meeting appears in the diary.",
+  },
+  {
+    tag: "Time",
+    title: "Outbound falls to the founder",
+    body: "You built an MSP to solve technical problems. Writing cold emails and chasing replies is the work that keeps slipping.",
+  },
 ] as const;
 
 // Process commitments only; no compliance certifications or integrations are claimed.
@@ -80,7 +102,7 @@ const setupFeatures = [
   "Dedicated sending domains & inbox warm-up",
   "Ideal client profile: UK decision-makers you want to reach",
   "Reply handling and booking process agreed with you",
-  "Email copy and follow-up sequence written and approved by you",
+  "Email copy and follow-ups written by us, approved by you",
   "First emails sent once domains are warmed up, usually within three weeks",
 ];
 
@@ -95,7 +117,7 @@ const retainerFeatures = [
 const checkoutMessages = {
   success: "Payment received. Thank you — we'll be in touch within 24 hours to begin onboarding.",
   cancelled: "Payment was cancelled. Come back whenever you're ready.",
-  error: "We couldn't start the payment just now. Please try again or request an audit below.",
+  error: "We couldn't start the payment just now. Please try again, or request a call below.",
 } as const;
 
 const legal = [
@@ -207,7 +229,7 @@ function OpsWidget() {
         </dl>
 
         <div className="border-t border-zinc-800/60 px-5 py-4">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">Engine status</p>
+          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">Campaign stages</p>
           <ol className="mt-3 grid grid-cols-4 gap-2">
             {stages.map((s) => (
               <li key={s} data-metric>
@@ -227,7 +249,7 @@ function OpsWidget() {
           <p data-metric>
             <span className="text-teal-400">›</span> Introductory call booked · Thu 10:00 UK time
           </p>
-          <p data-metric className="mt-2 text-zinc-500">Illustrative example, not live data or client results.</p>
+          <p data-metric className="mt-2 text-zinc-300">Illustrative example, not live data or client results.</p>
         </div>
       </div>
     </div>
@@ -306,7 +328,7 @@ function SubmitButton() {
       disabled={pending}
       className="w-full rounded-lg bg-gradient-to-r from-cyan-500 via-teal-500 to-blue-500 px-4 py-3 text-sm font-semibold text-zinc-950 transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
     >
-      {pending ? "Sending…" : "Request B2B Audit"}
+      {pending ? "Sending…" : "Request a call"}
     </button>
   );
 }
@@ -318,7 +340,7 @@ function AuditForm() {
     return (
       <div className="flex items-start gap-3 rounded-2xl bg-teal-500/10 p-6 text-teal-100 ring-1 ring-inset ring-teal-500/30">
         <Check className="mt-0.5 h-5 w-5 shrink-0 text-teal-300" aria-hidden="true" />
-        <p>Thank you. Your audit request is in — we&apos;ll be in touch within one working day.</p>
+        <p>Thank you. We&apos;ve received your request and will be in touch within one working day to arrange a call.</p>
       </div>
     );
   }
@@ -352,27 +374,93 @@ function AuditForm() {
         </label>
       </div>
       <label className="block text-sm font-medium text-zinc-300">
-        Your current pipeline
+        Where do new clients come from today, and who would you like to win?
         <textarea
           name="message"
           required
           rows={5}
           maxLength={5000}
-          placeholder="E.g. 12 staff, mostly referral-led, want 6–8 qualified MD meetings a month…"
+          placeholder="E.g. 12 staff, most new clients come from referrals, keen to win more 20–100 seat businesses in the North West…"
           className={inputClass}
         />
       </label>
       {state.status === "error" && (
         <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300 ring-1 ring-inset ring-rose-500/30">
           {state.error === "invalid"
-            ? "Please add your name, a valid email and a short note about your pipeline."
+            ? "Please add your name, a valid email and a short note about your business."
             : state.error === "rate_limited"
               ? "We've received several requests from you in a short time. Please wait a few minutes and try again."
               : "Something went wrong. Please try again in a moment."}
         </p>
       )}
       <SubmitButton />
+      <p className="text-center text-xs text-zinc-400">
+        We&apos;ll use these details only to respond to your enquiry. See our{" "}
+        <a href="/privacy" className="text-zinc-300 underline underline-offset-2 hover:text-white">
+          Privacy Policy
+        </a>
+        .
+      </p>
     </form>
+  );
+}
+
+/* ---------- Mobile navigation ---------- */
+
+function MobileNav() {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <div className="lg:hidden">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls="mobile-nav"
+        aria-label={open ? "Close menu" : "Open menu"}
+        onClick={() => setOpen((v) => !v)}
+        className="grid h-9 w-9 place-items-center rounded-lg text-zinc-300 ring-1 ring-inset ring-white/10 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+      >
+        {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+      </button>
+      {open && (
+        <nav
+          id="mobile-nav"
+          aria-label="Primary"
+          // Closing on any link click; SmoothScroll still handles the scroll itself.
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a")) setOpen(false);
+          }}
+          className="absolute inset-x-0 top-full border-b border-zinc-800/60 bg-zinc-950/95 backdrop-blur-md"
+        >
+          <ul className="mx-auto max-w-6xl space-y-1 px-4 py-3 sm:px-6">
+            {nav.map(({ href, label }) => (
+              <li key={href}>
+                <a
+                  href={href}
+                  className="block rounded-lg px-3 py-2.5 text-sm text-zinc-300 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </div>
   );
 }
 
@@ -442,7 +530,7 @@ export default function Home() {
                 <a
                   key={href}
                   href={href}
-                  className="group relative rounded-md px-3 py-1.5 transition-colors duration-200 hover:text-zinc-50"
+                  className="group relative rounded-md px-3 py-1.5 transition-colors duration-200 hover:text-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
                 >
                   {label}
                   <span
@@ -452,12 +540,15 @@ export default function Home() {
                 </a>
               ))}
             </nav>
-            <a
-              href="#audit"
-              className="rounded-full bg-zinc-100 px-4 py-1.5 text-sm font-semibold text-zinc-950 transition-all duration-300 ease-out hover:bg-white hover:shadow-[0_0_24px_-4px_rgba(20,184,166,0.6)]"
-            >
-              Request B2B Audit
-            </a>
+            <div className="flex items-center gap-2">
+              <a
+                href="#audit"
+                className="whitespace-nowrap rounded-full bg-zinc-100 px-4 py-1.5 text-sm font-semibold text-zinc-950 transition-all duration-300 ease-out hover:bg-white hover:shadow-[0_0_24px_-4px_rgba(20,184,166,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
+              >
+                Request a call
+              </a>
+              <MobileNav />
+            </div>
           </div>
         </header>
 
@@ -485,27 +576,28 @@ export default function Home() {
             </div>
             <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 py-20 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:py-28">
               <div data-hero>
-                <MonoTag>[ AI-Driven Outbound for UK MSPs ]</MonoTag>
+                <MonoTag>[ Managed outbound for UK MSPs ]</MonoTag>
                 <h1 className="mt-6 text-balance bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-4xl font-semibold tracking-tight text-transparent sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
-                  Consistent B2B Meeting Flow for UK Managed IT Service Providers.
+                  More qualified sales conversations for your MSP, without hiring a salesperson.
                 </h1>
                 <p className="mt-6 max-w-xl text-pretty text-lg text-zinc-400">
-                  We build, deploy, and manage dedicated outbound acquisition engines that place qualified UK Managing
-                  Directors directly on your calendar.
+                  We find UK businesses that match your ideal client, contact the person who makes IT decisions with
+                  short, well-researched emails, and arrange introductory calls in your diary. You run the sales
+                  conversation; we handle the prospecting.
                 </p>
                 <div className="mt-8 flex flex-wrap gap-3">
                   <a
                     href="#audit"
                     className="group inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-cyan-500 via-teal-500 to-blue-500 px-5 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_30px_-6px_rgba(20,184,166,0.6)] transition-shadow duration-300 hover:shadow-[0_0_40px_-4px_rgba(20,184,166,0.85)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
                   >
-                    Request B2B Audit
+                    Request an introductory call
                     <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
                   </a>
                   <a
                     href="#engine"
                     className="rounded-lg bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 ring-1 ring-inset ring-white/15 backdrop-blur transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
                   >
-                    See the engine
+                    How it works
                   </a>
                 </div>
               </div>
@@ -514,7 +606,7 @@ export default function Home() {
           </section>
 
           {/* Proof & compliance ribbon */}
-          <section aria-label="Compliance and integrations" className="border-y border-zinc-800/60 bg-zinc-950/60 py-4 backdrop-blur-md">
+          <section aria-label="How we work" className="border-y border-zinc-800/60 bg-zinc-950/60 py-4 backdrop-blur-md">
             <div className="mask-fade-x overflow-hidden">
               <ul className="flex w-max animate-marquee">
                 {[...ribbon, ...ribbon, ...ribbon, ...ribbon].map(({ icon: Icon, label }, i) => (
@@ -532,13 +624,41 @@ export default function Home() {
             </div>
           </section>
 
+          {/* Pain points */}
+          <section aria-labelledby="pain-heading" className="py-24 sm:py-28">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <div data-reveal className="mx-auto max-w-2xl text-center">
+                <MonoTag>[ Sound familiar? ]</MonoTag>
+                <h2 id="pain-heading" className="mt-4 text-balance text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">
+                  Good MSPs often grow by word of mouth alone.
+                </h2>
+                <p className="mt-4 text-pretty text-zinc-400">
+                  That works until you want growth you can plan for. These are the problems we hear most from UK MSP owners.
+                </p>
+              </div>
+              <RevealGrid className="mt-14 grid gap-6 md:grid-cols-3">
+                {painPoints.map(({ tag, title, body }) => (
+                  <motion.article
+                    key={title}
+                    variants={rise}
+                    className="rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-6 backdrop-blur-xl sm:p-7"
+                  >
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-teal-300">{tag}</span>
+                    <h3 className="mt-3 text-lg font-semibold text-zinc-50">{title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-zinc-400">{body}</p>
+                  </motion.article>
+                ))}
+              </RevealGrid>
+            </div>
+          </section>
+
           {/* Core solutions */}
-          <section id="solutions" className="py-24 sm:py-28">
+          <section id="solutions" className="border-t border-zinc-800/60 py-24 sm:py-28">
             <div className="mx-auto max-w-6xl px-4 sm:px-6">
               <SectionHeading
-                tag="Core Solutions"
-                title="Three systems. One predictable pipeline."
-                subtitle="Each pillar runs as managed infrastructure, built around how UK MSP owners actually buy."
+                tag="What we do"
+                title="One prospecting service, three parts."
+                subtitle="We run the outbound work end to end, so you can spend your time on clients and closing new business."
               />
               <RevealGrid className="mt-14 grid gap-6 md:grid-cols-3">
                 {pillars.map(({ icon: Icon, tag, title, body, points }) => (
@@ -555,7 +675,7 @@ export default function Home() {
                       <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-500/10 ring-1 ring-inset ring-teal-500/30">
                         <Icon className="h-5 w-5 text-teal-300" aria-hidden="true" />
                       </span>
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">{tag}</span>
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">{tag}</span>
                     </div>
                     <h3 className="mt-5 text-lg font-semibold text-zinc-50">{title}</h3>
                     <p className="mt-2 text-sm leading-relaxed text-zinc-400">{body}</p>
@@ -574,9 +694,9 @@ export default function Home() {
           <section id="engine" className="border-t border-zinc-800/60 py-24 sm:py-28">
             <div className="mx-auto max-w-6xl px-4 sm:px-6">
               <SectionHeading
-                tag="Engine Architecture"
-                title="From cold data to a booked meeting."
-                subtitle="A five-stage pipeline we operate end-to-end. You only see the output: qualified MDs in your diary."
+                tag="How it works"
+                title="From the right list to a booked call."
+                subtitle="We run every step. You receive introductory calls with notes on who each prospect is and why they replied."
               />
               <RevealGrid as="ol" className="relative mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 {engine.map(({ step, body }, i) => (
@@ -597,7 +717,7 @@ export default function Home() {
                   </motion.li>
                 ))}
               </RevealGrid>
-              <div data-reveal className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-mono text-xs text-zinc-500">
+              <div data-reveal className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-mono text-xs text-zinc-400">
                 <span className="flex items-center gap-1.5">
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Dedicated sending domains
                 </span>
@@ -615,9 +735,9 @@ export default function Home() {
           <section id="pricing" className="border-t border-zinc-800/60 py-24 sm:py-28">
             <div className="mx-auto max-w-4xl px-4 sm:px-6">
               <SectionHeading
-                tag="Pricing Architecture"
-                title="Transparent, fixed pricing."
-                subtitle="One turnkey setup, then a flat monthly execution retainer. No per-meeting fees, no lock-in."
+                tag="Pricing"
+                title="Clear, fixed pricing."
+                subtitle="A one-off setup, then a fixed monthly fee. No per-meeting charges, no lock-in."
               />
               <RevealGrid className="mt-14 grid gap-8 md:grid-cols-2 md:gap-6">
                 <SetupCard />
@@ -631,8 +751,11 @@ export default function Home() {
               >
                 <input type="hidden" name="lang" value="en" />
                 <div>
-                  <p className="text-sm text-zinc-200">€1,200 due today (setup + first month), then €200 per month. Cancel anytime.</p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+                  <p className="text-sm text-zinc-200">
+                    Already agreed the details with us? €1,200 due today (setup + first month), then €200 per month.
+                    Cancel anytime.
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                     Secure payment via Stripe
                   </p>
@@ -651,9 +774,9 @@ export default function Home() {
           <section id="audit" className="border-t border-zinc-800/60 py-24 sm:py-28">
             <div className="mx-auto max-w-3xl px-4 sm:px-6">
               <SectionHeading
-                tag="Book Audit"
-                title="Request your B2B pipeline audit."
-                subtitle="Tell us about your MSP. We'll map your addressable UK market and show you what a managed outbound engine would deliver."
+                tag="Introductory call"
+                title="Request an introductory call."
+                subtitle="Tell us about your MSP and the clients you'd like to win. We'll review your market and tell you honestly whether outbound is likely to work for you."
               />
               <div data-reveal className="mt-12">
                 <AuditForm />
