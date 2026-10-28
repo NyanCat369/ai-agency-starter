@@ -379,7 +379,9 @@ function AuditForm() {
         <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300 ring-1 ring-inset ring-rose-500/30">
           {state.error === "invalid"
             ? "Please add your name, a valid email and a short note about your pipeline."
-            : "Something went wrong. Please try again in a moment."}
+            : state.error === "rate_limited"
+              ? "We've received several requests from you in a short time. Please wait a few minutes and try again."
+              : "Something went wrong. Please try again in a moment."}
         </p>
       )}
       <SubmitButton />

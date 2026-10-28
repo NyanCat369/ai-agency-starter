@@ -1,10 +1,15 @@
 "use server";
 
+import { headers } from "next/headers";
 import { z } from "zod";
 import { ingestLead } from "@/lib/lead-intake";
 import { getDefaultTimezone } from "@/lib/locale";
+import { clientIpFromHeaders, rateLimitAll, RATE_LIMITS } from "@/lib/rate-limit";
 
-export type LeadFormState = { status: "idle" | "success" | "error"; error?: "invalid" | "server" };
+export type LeadFormState = {
+  status: "idle" | "success" | "error";
+  error?: "invalid" | "server" | "rate_limited";
+};
 
 const LeadFormSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -33,6 +38,13 @@ export async function submitLead(_prev: LeadFormState, form: FormData): Promise<
     message: field(form, "message"),
   });
   if (!parsed.success) return { status: "error", error: "invalid" };
+
+  // Limit per IP and per email before any database write or AI call.
+  const limit = await rateLimitAll([
+    { name: "lead-form-ip", identifier: clientIpFromHeaders(headers()), rule: RATE_LIMITS.leadFormPerIp },
+    { name: "lead-form-email", identifier: parsed.data.email, rule: RATE_LIMITS.leadFormPerEmail },
+  ]);
+  if (!limit.ok) return { status: "error", error: "rate_limited" };
 
   try {
     const result = await ingestLead(
