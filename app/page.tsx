@@ -100,7 +100,6 @@ const checkoutMessages = {
 const legal = [
   { href: "/privacy", label: "Privacy Policy" },
   { href: "/terms", label: "Terms of Service" },
-  { href: "/gdpr", label: "GDPR & Data Processing" },
   { href: "/cookies", label: "Cookie Policy" },
 ] as const;
 
