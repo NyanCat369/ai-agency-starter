@@ -1,5 +1,8 @@
 // Server-only: uses the service-role client. Import only from server components.
+// Every loader re-checks the dashboard session first, so service-role reads
+// never happen for an unauthenticated request, whatever calls them.
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { requireDashboardUser } from "@/lib/supabase-auth";
 
 export type LeadStatus = "new" | "qualifying" | "qualified" | "unqualified" | "booked" | "lost";
 export type Temperature = "hot" | "warm" | "cold";
@@ -80,6 +83,7 @@ function meetingChannel(row: AppointmentRow) {
 }
 
 export async function getRecentLeads(): Promise<DashboardLead[]> {
+  await requireDashboardUser();
   const { data, error } = await getSupabaseAdmin()
     .from("leads")
     .select(
@@ -104,6 +108,7 @@ export async function getRecentLeads(): Promise<DashboardLead[]> {
 }
 
 export async function getUpcomingMeetings(): Promise<DashboardMeeting[]> {
+  await requireDashboardUser();
   const now = new Date();
   const until = new Date(now.getTime() + UPCOMING_DAYS * 24 * 60 * 60 * 1000);
 

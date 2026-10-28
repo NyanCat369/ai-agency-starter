@@ -7,12 +7,15 @@ import {
   type Temperature,
 } from "@/lib/dashboard-data";
 import { getDefaultTimezone, getDisplayLocale, startOfDayInZone } from "@/lib/locale";
+import { requireDashboardUser } from "@/lib/supabase-auth";
+import { signOut } from "@/app/login/actions";
 
 // Render per request so Supabase data and "received X ago" stay current.
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Dashboard · Lead Intake Agent",
+  robots: { index: false, follow: false },
 };
 
 const statusStyles: Record<LeadStatus, string> = {
@@ -77,6 +80,8 @@ const timeFmt = new Intl.DateTimeFormat(displayLocale, {
 });
 
 export default async function DashboardPage() {
+  // Server-side check in addition to middleware: no data loads without it.
+  const user = await requireDashboardUser();
   const [leads, meetings] = await Promise.all([getRecentLeads(), getUpcomingMeetings()]);
 
   const startOfToday = startOfDayInZone(new Date(), displayTimezone);
@@ -91,7 +96,7 @@ export default async function DashboardPage() {
   const stats = [
     { label: "Leads today", value: leadsToday, hint: `${inProgress} awaiting AI` },
     { label: "Qualified", value: qualified, hint: `${Math.round((qualified / (total || 1)) * 100)}% rate` },
-    { label: "Meetings booked", value: meetings.length, hint: "next 7 days" },
+    { label: "Upcoming meetings", value: meetings.length, hint: "next 7 days, incl. requested" },
     { label: "Avg. lead score", value: avgScore, hint: "out of 100" },
   ];
 
@@ -110,12 +115,16 @@ export default async function DashboardPage() {
               <p className="text-xs text-zinc-500">Qualification &amp; booking overview</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-            </span>
-            Agent online · live data
+          <div className="flex items-center gap-3 text-xs text-zinc-400">
+            <span className="hidden sm:inline">{user.email}</span>
+            <form action={signOut}>
+              <button
+                type="submit"
+                className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 ring-1 ring-inset ring-white/10 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+              >
+                Sign out
+              </button>
+            </form>
           </div>
         </div>
       </header>
@@ -163,7 +172,7 @@ export default async function DashboardPage() {
           <section className="overflow-hidden rounded-xl border border-white/5 bg-zinc-900/60 lg:col-span-2">
             <div className="flex items-center justify-between px-4 py-3">
               <h2 className="text-sm font-semibold">Active leads</h2>
-              <span className="text-xs text-zinc-500">{total} total</span>
+              <span className="text-xs text-zinc-500">{total} most recent</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm">
