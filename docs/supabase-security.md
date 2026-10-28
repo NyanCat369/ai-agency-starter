@@ -8,7 +8,7 @@ Last updated: 28 October 2026.
 |---|---|
 | Public sign-ups | **Disabled** by the project owner in Supabase on 28 October 2026. The administrator account was created manually. |
 | RLS on `leads`, `conversations`, `messages`, `appointments` | Enabled (confirmed by the project owner). |
-| Blanket `authenticated` read policies | Removal SQL supplied (section 3), to be run manually by the project owner. **Confirm with the verification query in section 4.** `supabase/schema.sql` no longer creates these policies, and re-running it drops them. |
+| Blanket `authenticated` read policies | **Removed** by the project owner on 28 October 2026 using the SQL in section 3. The section 4 query showed `policy_count = 0` on all four tables. `supabase/schema.sql` no longer creates these policies, and re-running it drops them. |
 | Anon (`anon`) access | No policies, so anonymous API requests return no rows. |
 | Writes through the public API | No insert, update or delete policies, so only server code with the service-role key can write. |
 | Service-role key | Used only in server code (`lib/supabase.ts`) and never sent to the browser. Keep it out of any `NEXT_PUBLIC_*` variable. |
