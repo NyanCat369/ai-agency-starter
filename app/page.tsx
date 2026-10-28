@@ -20,7 +20,6 @@ import {
   ShieldCheck,
   Server,
   Target,
-  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 import { submitLead, type LeadFormState } from "./actions";
@@ -36,59 +35,61 @@ const nav = [
   { href: "#audit", label: "Book Audit" },
 ] as const;
 
+// Process commitments only; no compliance certifications or integrations are claimed.
 const ribbon: { icon: LucideIcon; label: string }[] = [
-  { icon: ShieldCheck, label: "GDPR Compliant" },
-  { icon: Radar, label: "Sales Navigator Integration" },
-  { icon: CalendarCheck, label: "Outlook / Google Workspace Sync" },
-  { icon: Server, label: "UK B2B Infrastructure" },
+  { icon: Server, label: "Built for UK MSPs" },
+  { icon: Mail, label: "Researched, plain-English emails" },
+  { icon: ShieldCheck, label: "Every reply read by a person" },
+  { icon: Radar, label: "Opt-out requests honoured" },
+  { icon: CalendarCheck, label: "Calls booked into your diary" },
 ];
 
 const pillars: { icon: LucideIcon; tag: string; title: string; body: string; points: string[] }[] = [
   {
     icon: Database,
-    tag: "01 / Discovery",
-    title: "AI Prospect Discovery & Data Enrichment",
-    body: "We map every UK IT business that fits your ideal client: Managing Directors at firms with 5–30 staff, verified and enriched before a single message is sent.",
-    points: ["UK MD & owner targeting", "Firmographic + tech-stack enrichment", "Verified, bounce-safe contact data"],
+    tag: "01 / Research",
+    title: "Finding the right businesses",
+    body: "We agree your ideal client with you, then build a list of UK businesses that match it by sector, region and size, and identify the person who signs off IT spend.",
+    points: ["Ideal client profile agreed with you", "Decision-makers identified by role", "Email addresses checked before anyone is contacted"],
   },
   {
     icon: Send,
     tag: "02 / Outreach",
-    title: "Hyper-Personalised Multi-Channel Outreach",
-    body: "Cold email and LinkedIn social selling run in coordinated sequences, each touch written around the prospect's business, not a template.",
-    points: ["Cold email on warmed UK domains", "LinkedIn connection + engagement flows", "Per-prospect AI personalisation"],
+    title: "Relevant, researched outreach",
+    body: "Short, plain-English emails that refer to something real about each business, sent from dedicated domains so your main email domain is never put at risk.",
+    points: ["Dedicated, warmed-up sending domains", "A researched opening line for each prospect", "Follow-ups stop when someone replies or opts out"],
   },
   {
     icon: Filter,
-    tag: "03 / Qualification",
-    title: "AI Meeting Qualification Agent",
-    body: "Every reply is read and scored by an AI agent that screens out low-budget and poor-fit leads automatically, so only real opportunities reach your calendar.",
-    points: ["Budget & fit screening", "Instant, on-brand replies", "Direct calendar booking"],
+    tag: "03 / Replies",
+    title: "Replies handled, calls booked",
+    body: "We read every reply, answer questions, screen out poor-fit enquiries and offer interested prospects a time in your diary. Anything sensitive is checked by a person before it is sent.",
+    points: ["Poor-fit enquiries screened out", "Prompt, courteous replies in your tone", "Introductory calls arranged at times that suit you"],
   },
 ];
 
 const engine = [
-  { step: "Ingest", body: "Sales Navigator and UK company data feed a single prospect graph." },
-  { step: "Enrich", body: "AI verifies contacts and scores each firm against your ICP." },
-  { step: "Sequence", body: "Email and LinkedIn touches fire on a coordinated cadence." },
-  { step: "Qualify", body: "The agent triages replies and filters out low-budget leads." },
-  { step: "Book", body: "Qualified MDs land in Outlook or Google Calendar, with notes." },
+  { step: "Research", body: "We agree your ideal client, then build a list of UK businesses that match it." },
+  { step: "Verify", body: "Contacts are checked and poor-fit businesses removed before anyone is emailed." },
+  { step: "Contact", body: "Short, relevant emails go out from dedicated domains on a steady schedule." },
+  { step: "Respond", body: "We read every reply, answer questions and stop follow-ups when someone responds." },
+  { step: "Book", body: "Interested prospects choose a time in your diary, with notes on who they are." },
 ];
 
 const setupFeatures = [
   "Dedicated sending domains & inbox warm-up",
-  "ICP build: UK MSP decision-makers, 5–30 staff",
-  "Sales Navigator & CRM integration",
-  "Copy, sequences & qualification agent configured",
-  "Campaign launch within 14 days",
+  "Ideal client profile: UK decision-makers you want to reach",
+  "Reply handling and booking process agreed with you",
+  "Email copy and follow-up sequence written and approved by you",
+  "First emails sent once domains are warmed up, usually within three weeks",
 ];
 
 const retainerFeatures = [
   "Continuous prospecting & list refresh",
-  "Daily multi-channel campaign execution",
-  "AI reply handling & meeting qualification",
-  "Weekly A/B testing of copy and targeting",
-  "Monthly pipeline & meetings report",
+  "Campaigns run and monitored every working day",
+  "Reply handling & prospect screening",
+  "Regular testing of messaging and targeting",
+  "Monthly report: businesses contacted, replies and calls booked",
 ];
 
 const checkoutMessages = {
@@ -166,25 +167,14 @@ function CheckItem({ children }: { children: ReactNode }) {
 
 /* ---------- Hero widget ---------- */
 
+// Illustrative only: shows how a campaign is structured, not live data or client results.
 function OpsWidget() {
   const rows = [
-    { icon: Target, label: "Target", value: <>UK MSPs · 5–30 Staff</> },
-    {
-      icon: TrendingUp,
-      label: "Meeting Conversion Rate",
-      value: (
-        <span className="text-teal-300">
-          +<span data-count="34">34</span>%
-        </span>
-      ),
-    },
-    {
-      icon: ShieldCheck,
-      label: "Pipeline",
-      value: <span className="text-emerald-300">GDPR-Compliant B2B</span>,
-    },
+    { icon: Target, label: "Prospects", value: <>UK businesses · 10–100 staff</> },
+    { icon: Mail, label: "Channel", value: <span className="text-teal-300">Researched email</span> },
+    { icon: ShieldCheck, label: "Replies", value: <span className="text-emerald-300">Read by a person</span> },
   ];
-  const stages = ["Discovery", "Outreach", "Qualification", "Booked"];
+  const stages = ["Research", "Outreach", "Replies", "Booked"];
 
   return (
     <div data-hero-widget className="relative">
@@ -196,14 +186,11 @@ function OpsWidget() {
         <div className="flex items-center justify-between border-b border-zinc-800/60 px-5 py-3">
           <span className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-zinc-400">
             <Activity className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
-            System Operations
+            Example campaign
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-safe:animate-ping" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            </span>
-            LIVE
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-500/10 px-2 py-0.5 font-mono text-[11px] text-zinc-300 ring-1 ring-inset ring-zinc-500/30">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal-400" aria-hidden="true" />
+            ILLUSTRATIVE
           </span>
         </div>
 
@@ -233,13 +220,14 @@ function OpsWidget() {
           </ol>
         </div>
 
-        <div className="border-t border-zinc-800/60 bg-zinc-950/60 px-5 py-3 font-mono text-[11px] leading-relaxed text-zinc-500">
+        <div className="border-t border-zinc-800/60 bg-zinc-950/60 px-5 py-3 font-mono text-[11px] leading-relaxed text-zinc-400">
           <p data-metric>
-            <span className="text-teal-400">›</span> Reply qualified · MD, 18-staff MSP, Leeds
+            <span className="text-teal-400">›</span> Reply reviewed · Operations Director, 40-staff firm, Leeds
           </p>
           <p data-metric>
-            <span className="text-teal-400">›</span> Meeting synced to Outlook · Thu 10:00 BST
+            <span className="text-teal-400">›</span> Introductory call booked · Thu 10:00 UK time
           </p>
+          <p data-metric className="mt-2 text-zinc-500">Illustrative example, not live data or client results.</p>
         </div>
       </div>
     </div>
@@ -611,13 +599,13 @@ export default function Home() {
               </RevealGrid>
               <div data-reveal className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-mono text-xs text-zinc-500">
                 <span className="flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5" aria-hidden="true" /> UK-hosted sending infrastructure
+                  <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Dedicated sending domains
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Legitimate-interest B2B processing
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Opt-outs honoured promptly
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" /> Native calendar sync
+                  <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" /> Calls booked into your diary
                 </span>
               </div>
             </div>
