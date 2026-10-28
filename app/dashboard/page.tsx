@@ -6,6 +6,7 @@ import {
   type MeetingStatus,
   type Temperature,
 } from "@/lib/dashboard-data";
+import { getDefaultTimezone, getDisplayLocale, startOfDayInZone } from "@/lib/locale";
 
 // Render per request so Supabase data and "received X ago" stay current.
 export const dynamic = "force-dynamic";
@@ -62,15 +63,23 @@ function formatRelative(iso: string) {
   return `${Math.round(diffMin / (60 * 24))}d ago`;
 }
 
-const weekdayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short" });
-const dayFmt = new Intl.DateTimeFormat("en-US", { day: "numeric" });
-const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+// Dates render in the configured business time zone (Europe/London by default),
+// not the server's, so GMT/BST is handled correctly on UTC hosts.
+const displayTimezone = getDefaultTimezone();
+const displayLocale = getDisplayLocale();
+const weekdayFmt = new Intl.DateTimeFormat(displayLocale, { weekday: "short", timeZone: displayTimezone });
+const dayFmt = new Intl.DateTimeFormat(displayLocale, { day: "numeric", timeZone: displayTimezone });
+const timeFmt = new Intl.DateTimeFormat(displayLocale, {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: displayTimezone,
+  timeZoneName: "short",
+});
 
 export default async function DashboardPage() {
   const [leads, meetings] = await Promise.all([getRecentLeads(), getUpcomingMeetings()]);
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const startOfToday = startOfDayInZone(new Date(), displayTimezone);
   const leadsToday = leads.filter((l) => new Date(l.receivedAt) >= startOfToday).length;
 
   const total = leads.length;

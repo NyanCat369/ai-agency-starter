@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { LeadQualificationError, qualifyLead } from "@/lib/ai-qualifier";
 import { sendHotLeadAlert } from "@/lib/lead-alert";
+import { getDefaultTimezone, isValidTimezone } from "@/lib/locale";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 export const LeadPayloadSchema = z.object({
@@ -12,7 +13,13 @@ export const LeadPayloadSchema = z.object({
   email: z.string().email().optional(),
   phone: z.string().optional(),
   company: z.string().optional(),
-  timezone: z.string().min(1).optional().default("Europe/Ljubljana"),
+  // Missing or non-IANA values (e.g. "GMT+1" typed into a form) fall back to the
+  // business's configured zone instead of rejecting the lead; the original
+  // value is still kept in raw_payload.
+  timezone: z
+    .string()
+    .optional()
+    .transform((tz) => (tz && isValidTimezone(tz.trim()) ? tz.trim() : getDefaultTimezone())),
   message: z.string().min(1, "message is required").max(20000),
 });
 

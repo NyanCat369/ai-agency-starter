@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { getDefaultTimezone, getOutputLanguage, type OutputLanguage } from "@/lib/locale";
 
 const MODEL = "claude-opus-5-5";
 
@@ -23,15 +24,15 @@ export const QualificationSchema = z.object({
   is_qualified: z.boolean(),
   temperature: z.enum(["hot", "warm", "cold"]),
   score: z.number().int().describe("0-100 lead quality score"),
-  intent: z.string().describe("One short sentence in Slovenian: what the lead wants"),
+  intent: z.string().describe("One short sentence in the output language: what the lead wants"),
   service_interest: z.string().nullable(),
   budget: z.string().nullable().describe("Budget as stated by the lead, or null"),
   urgency: z.enum(["immediate", "this_week", "this_month", "exploring", "unknown"]),
   wants_appointment: z.boolean(),
   requested_slots: z.array(RequestedSlotSchema),
   disqualification_reason: z.string().nullable(),
-  summary: z.string().describe("2-3 sentence summary for the sales team, in Slovenian"),
-  suggested_reply: z.string().describe("A friendly reply to send the lead next, in Slovenian"),
+  summary: z.string().describe("2-3 sentence summary for the sales team, in the output language"),
+  suggested_reply: z.string().describe("A friendly reply to send the lead next, in the output language"),
 });
 
 export type Qualification = z.infer<typeof QualificationSchema>;
@@ -47,6 +48,8 @@ export interface QualifyLeadInput {
   now?: Date;
   /** Optional description of the business the agency is booking for. */
   businessContext?: string;
+  /** Language for intent, summary and suggested_reply. Defaults to AI_OUTPUT_LANGUAGE (en-GB). */
+  language?: OutputLanguage;
 }
 
 export interface QualifyLeadResult {
@@ -72,20 +75,31 @@ Date extraction:
 - Default meeting length is 30 minutes when the lead implies a time but no duration.
 - If the lead mentions no time at all, return an empty requested_slots array. Never invent a time the lead did not suggest.
 
-The suggested_reply should be short, warm, and move toward booking: confirm a proposed time if there is one, or offer to schedule if there isn't.
+The suggested_reply should be short, warm, and move toward booking: confirm a proposed time if there is one, or offer to schedule if there isn't.`;
+
+const OUTPUT_LANGUAGE_RULES: Record<OutputLanguage, string> = {
+  "en-GB": `- Write intent, summary, and suggested_reply in clear, professional British English, whatever language the lead wrote in. Use UK spelling and usage (e.g. "organise", "prioritise", "diary") and a courteous, plain business tone without hype.
+- In suggested_reply, write dates and times the UK way (e.g. "Tuesday 14 October at 14:00") and say "UK time" when the time zone matters.`,
+  sl: `- Write intent, summary, and suggested_reply in natural, professional Slovenian, whatever language the lead wrote in. Use correct diacritics (č, š, ž) and idiomatic phrasing a native speaker would use in business correspondence, not a word-for-word translation from English.
+- In suggested_reply, address the lead formally (vikanje) and write times and dates the Slovenian way (e.g. "v torek, 14. 10., ob 14.00").`,
+};
+
+function systemPrompt(language: OutputLanguage): string {
+  return `${SYSTEM_PROMPT}
 
 Output language:
-- Write intent, summary, and suggested_reply in natural, professional Slovenian, whatever language the lead wrote in. Use correct diacritics (č, š, ž) and idiomatic phrasing a native speaker would use in business correspondence, not a word-for-word translation from English.
-- In suggested_reply, address the lead formally (vikanje) and write times and dates the Slovenian way (e.g. "v torek, 14. 10., ob 14.00").
+${OUTPUT_LANGUAGE_RULES[language]}
 - Keep JSON keys and enum values (temperature, urgency) exactly as defined in the schema, in English.
 - Judge is_qualified, score, and temperature on the substance of the lead's message only; the output language must not change them.`;
+}
 
 /**
  * Qualify an inbound lead message and extract any requested appointment times.
  */
 export async function qualifyLead(input: QualifyLeadInput): Promise<QualifyLeadResult> {
   const now = input.now ?? new Date();
-  const timezone = input.timezone || "UTC";
+  const timezone = input.timezone || getDefaultTimezone();
+  const language = input.language ?? getOutputLanguage();
 
   const context = [
     `Reference time (UTC): ${now.toISOString()}`,
@@ -106,7 +120,7 @@ export async function qualifyLead(input: QualifyLeadInput): Promise<QualifyLeadR
       effort: "low",
       format: betaZodOutputFormat(QualificationSchema),
     },
-    system: SYSTEM_PROMPT,
+    system: systemPrompt(language),
     messages: [
       {
         role: "user",
