@@ -4,8 +4,9 @@
 // - supabaseAccessBlocked(): every Supabase client, sign-in, session check and
 //   dashboard data load checks it before creating a client or calling out.
 // - The rate limiter uses in-memory counters instead of shared Redis.
-// Both rules are the same; they are named separately so each call site says
-// what it protects.
+// - /api/checkout returns 404 before creating a Stripe client.
+// All of these use the same rule; the helpers are named separately so each
+// call site says what it protects.
 //
 // Fails closed: on Vercel, anything other than a recognised "production" or
 // "development" environment blocks intake, as does running on Vercel with no
