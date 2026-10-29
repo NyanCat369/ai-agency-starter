@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { leadIngestionBlocked, PREVIEW_INTAKE_ERROR } from "@/lib/deployment-guard";
 import { getDefaultTimezone, getOutputLanguage, type OutputLanguage } from "@/lib/locale";
 
 const MODEL = "claude-opus-5-5";
@@ -97,6 +98,7 @@ ${OUTPUT_LANGUAGE_RULES[language]}
  * Qualify an inbound lead message and extract any requested appointment times.
  */
 export async function qualifyLead(input: QualifyLeadInput): Promise<QualifyLeadResult> {
+  if (leadIngestionBlocked()) throw new LeadQualificationError(PREVIEW_INTAKE_ERROR);
   const now = input.now ?? new Date();
   const timezone = input.timezone || getDefaultTimezone();
   const language = input.language ?? getOutputLanguage();

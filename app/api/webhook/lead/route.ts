@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { leadIngestionBlocked, PREVIEW_INTAKE_ERROR } from "@/lib/deployment-guard";
 import { ingestLead, LeadPayloadSchema } from "@/lib/lead-intake";
 import { clientIpFromHeaders, rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { parseIncomingBody } from "@/lib/tally";
@@ -20,6 +21,11 @@ function isAuthorized(req: NextRequest): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  // Before anything else, including the rate limiter (which writes to Redis).
+  if (leadIngestionBlocked()) {
+    return NextResponse.json({ error: PREVIEW_INTAKE_ERROR }, { status: 503 });
+  }
+
   // Limit before auth so unauthenticated floods are throttled too.
   const limit = await rateLimit("webhook-ip", clientIpFromHeaders(req.headers), RATE_LIMITS.webhookPerIp);
   if (!limit.ok) {

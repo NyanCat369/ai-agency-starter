@@ -26,7 +26,7 @@ function spyDeps(overrides: Partial<{ allowed: boolean; ingestStatus: number }> 
 }
 
 beforeEach(() => {
-  delete process.env.NEXT_PUBLIC_ENABLE_LEAD_FORM;
+  for (const key of ["NEXT_PUBLIC_ENABLE_LEAD_FORM", "VERCEL", "VERCEL_ENV", "NEXT_PUBLIC_VERCEL_ENV"]) delete process.env[key];
 });
 
 test("lead form is off unless explicitly enabled", () => {
@@ -63,6 +63,15 @@ test("action accepts a valid submission only when enabled via the env flag", asy
   const { deps, calls } = spyDeps();
   assert.deepEqual(await handleLeadForm(validForm(), deps), { status: "success" });
   assert.deepEqual(calls, { rateLimit: 1, ingest: 1 });
+});
+
+test("action rejects submissions on a preview even when the form is enabled", async () => {
+  const { deps, calls } = spyDeps();
+  assert.deepEqual(await handleLeadForm(validForm(), deps, true, true), { status: "error", error: "disabled" });
+  process.env.NEXT_PUBLIC_ENABLE_LEAD_FORM = "true";
+  process.env.VERCEL_ENV = "preview";
+  assert.deepEqual(await handleLeadForm(validForm(), deps), { status: "error", error: "disabled" });
+  assert.deepEqual(calls, { rateLimit: 0, ingest: 0 });
 });
 
 test("enabled action keeps its existing checks", async () => {

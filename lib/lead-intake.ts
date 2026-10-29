@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { LeadQualificationError, qualifyLead } from "@/lib/ai-qualifier";
+import { leadIngestionBlocked, PREVIEW_INTAKE_ERROR } from "@/lib/deployment-guard";
 import { sendHotLeadAlert } from "@/lib/lead-alert";
 import {
   DUPLICATE_WINDOW_MINUTES,
@@ -88,6 +89,9 @@ async function markNeedsReview(supabase: Supabase, leadId: string) {
 // returned as `warnings`; where processing could not finish, the lead is left
 // in status "new" so it shows up for manual review.
 export async function ingestLead(payload: LeadPayload, rawBody: unknown): Promise<IngestResult> {
+  // Checked again here so no caller can reach the database on a preview.
+  if (leadIngestionBlocked()) return { status: 503, body: { error: PREVIEW_INTAKE_ERROR } };
+
   const supabase = getSupabaseAdmin();
   const email = normaliseEmail(payload.email);
   const warnings: string[] = [];

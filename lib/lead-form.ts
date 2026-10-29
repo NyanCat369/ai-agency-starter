@@ -2,12 +2,14 @@
 // only be set once the privacy notice is published. The landing page hides the
 // form (inlined at build time, so a rebuild is needed after changing it), and
 // handleLeadForm refuses submissions on its own, so calling the server action
-// directly cannot get round the flag.
+// directly cannot get round the flag. It also refuses every submission on a
+// Vercel preview deployment (lib/deployment-guard.ts), whatever the flag says.
 //
-// Kept free of app imports so it can be unit-tested; the server action in
-// app/actions.ts supplies the rate limiter and the lead pipeline.
+// The server action in app/actions.ts supplies the rate limiter and the lead
+// pipeline, so this can be unit-tested with stand-ins.
 
 import { z } from "zod";
+import { leadIngestionBlocked } from "@/lib/deployment-guard";
 
 export function leadFormEnabled(value: string | undefined = process.env.NEXT_PUBLIC_ENABLE_LEAD_FORM): boolean {
   return value?.trim().toLowerCase() === "true";
@@ -44,10 +46,11 @@ export async function handleLeadForm(
   form: FormData,
   deps: LeadFormDeps,
   enabled: boolean = leadFormEnabled(),
+  blocked: boolean = leadIngestionBlocked(),
 ): Promise<LeadFormState> {
   // Checked before anything else: no validation, rate-limit hit, database
-  // write or AI call happens while the form is disabled.
-  if (!enabled) return { status: "error", error: "disabled" };
+  // write or AI call happens while the form is disabled or on a preview.
+  if (!enabled || blocked) return { status: "error", error: "disabled" };
 
   // Honeypot: real visitors never see or fill this field.
   if (field(form, "website")) return { status: "success" };
