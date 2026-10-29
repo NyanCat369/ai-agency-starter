@@ -25,7 +25,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { checkoutEnabled } from "@/lib/checkout";
-import { submitLead, type LeadFormState } from "./actions";
+import { leadFormEnabled, type LeadFormState } from "@/lib/lead-form";
+import { submitLead } from "./actions";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -391,7 +392,9 @@ function AuditForm() {
             ? "Please add your name, a valid email and a short note about your business."
             : state.error === "rate_limited"
               ? "We've received several requests from you in a short time. Please wait a few minutes and try again."
-              : "Something went wrong. Please try again in a moment."}
+              : state.error === "disabled"
+                ? "Our enquiry form isn't open yet. Please check back shortly."
+                : "Something went wrong. Please try again in a moment."}
         </p>
       )}
       <SubmitButton />
@@ -783,7 +786,13 @@ export default function Home() {
                 subtitle="Tell us about your MSP and the clients you'd like to win. We'll review your market and tell you honestly whether outbound is likely to work for you."
               />
               <div data-reveal className="mt-12">
-                <AuditForm />
+                {leadFormEnabled() ? (
+                  <AuditForm />
+                ) : (
+                  <p className="rounded-2xl border border-zinc-800/60 bg-zinc-900/50 p-6 text-center text-zinc-300 backdrop-blur-xl sm:p-8">
+                    Our enquiry form will open shortly. Please check back soon.
+                  </p>
+                )}
               </div>
             </div>
           </section>
