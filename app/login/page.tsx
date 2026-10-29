@@ -12,7 +12,8 @@ export const metadata: Metadata = {
 
 const knownErrors = new Set(["config", "forbidden"]);
 
-export default function LoginPage({ searchParams }: { searchParams: { next?: string; error?: string } }) {
+export default async function LoginPage(props: { searchParams: Promise<{ next?: string; error?: string }> }) {
+  const searchParams = await props.searchParams;
   const error = knownErrors.has(searchParams.error ?? "") ? searchParams.error : undefined;
   // "forbidden" (signed in but not allowlisted) is shown as a generic failure.
   const initialError: LoginState["error"] = error === "config" ? "config" : error === "forbidden" ? "invalid" : undefined;

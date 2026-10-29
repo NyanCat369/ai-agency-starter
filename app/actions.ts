@@ -41,7 +41,7 @@ export async function submitLead(_prev: LeadFormState, form: FormData): Promise<
 
   // Limit per IP and per email before any database write or AI call.
   const limit = await rateLimitAll([
-    { name: "lead-form-ip", identifier: clientIpFromHeaders(headers()), rule: RATE_LIMITS.leadFormPerIp },
+    { name: "lead-form-ip", identifier: clientIpFromHeaders(await headers()), rule: RATE_LIMITS.leadFormPerIp },
     { name: "lead-form-email", identifier: parsed.data.email, rule: RATE_LIMITS.leadFormPerEmail },
   ]);
   if (!limit.ok) return { status: "error", error: "rate_limited" };

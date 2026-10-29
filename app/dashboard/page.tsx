@@ -80,7 +80,7 @@ const timeFmt = new Intl.DateTimeFormat(displayLocale, {
 });
 
 export default async function DashboardPage() {
-  // Server-side check in addition to middleware: no data loads without it.
+  // Server-side check in addition to the proxy: no data loads without it.
   const user = await requireDashboardUser();
   const [leads, meetings] = await Promise.all([getRecentLeads(), getUpcomingMeetings()]);
 

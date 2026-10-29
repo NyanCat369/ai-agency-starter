@@ -6,7 +6,7 @@ import { isAllowedDashboardEmail } from "@/lib/dashboard-auth";
 // and turns away anyone who isn't a signed-in, allowlisted user. The dashboard
 // page and its data loaders check again on the server (requireDashboardUser),
 // so data is never served if this is bypassed or misconfigured.
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
 

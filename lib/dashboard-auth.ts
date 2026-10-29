@@ -1,5 +1,5 @@
 // Dashboard access rules. Kept free of imports so they can be unit-tested and
-// shared by middleware (edge runtime) and server components.
+// shared by the proxy (proxy.ts) and server components.
 
 /** Parses DASHBOARD_ALLOWED_EMAILS (comma, semicolon or whitespace separated). */
 export function parseAllowedEmails(value: string | undefined = process.env.DASHBOARD_ALLOWED_EMAILS): string[] {

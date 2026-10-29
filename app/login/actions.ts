@@ -27,7 +27,7 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   const { email, password, next } = parsed.data;
 
   const limit = await rateLimitAll([
-    { name: "login-ip", identifier: clientIpFromHeaders(headers()), rule: RATE_LIMITS.loginPerIp },
+    { name: "login-ip", identifier: clientIpFromHeaders(await headers()), rule: RATE_LIMITS.loginPerIp },
     { name: "login-email", identifier: email, rule: RATE_LIMITS.loginPerEmail },
   ]);
   if (!limit.ok) return { error: "rate_limited" };
@@ -37,7 +37,7 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   if (!isAllowedDashboardEmail(email)) return { error: "invalid" };
 
   try {
-    const supabase = createSupabaseAuthClient();
+    const supabase = await createSupabaseAuthClient();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: "invalid" };
   } catch (err) {
@@ -50,7 +50,7 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
 export async function signOut(): Promise<void> {
   if (getSupabaseAuthConfig()) {
     try {
-      await createSupabaseAuthClient().auth.signOut();
+      await (await createSupabaseAuthClient()).auth.signOut();
     } catch (err) {
       console.error("dashboard sign-out failed", err);
     }

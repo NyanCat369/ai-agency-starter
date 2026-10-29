@@ -22,7 +22,7 @@ Every table read and write goes through `getSupabaseAdmin()` (service-role key, 
 | Lead intake (website form and webhook) | `lib/lead-intake.ts` | Reads, inserts and updates on all four tables |
 | Dashboard data | `lib/dashboard-data.ts` | Reads `leads` and `appointments` (joined to `leads` and `conversations`), after `requireDashboardUser()` |
 
-The anon key (`@supabase/ssr`, in `middleware.ts`, `lib/supabase-auth.ts` and
+The anon key (`@supabase/ssr`, in `proxy.ts`, `lib/supabase-auth.ts` and
 `app/login/actions.ts`) is used only for `auth.getUser()`,
 `auth.signInWithPassword()` and `auth.signOut()`. It never queries a table.
 There is no browser Supabase client.
@@ -103,7 +103,7 @@ create policy "members read own client leads" on public.leads
 4. Visit `/dashboard`. You are redirected to `/login`, and after signing in you return to the dashboard.
 
 How access is enforced:
-- `middleware.ts` verifies the Supabase session (`auth.getUser()`) and the allowlist on every `/dashboard` request.
+- `proxy.ts` (Next.js 16 replacement for `middleware.ts`) verifies the Supabase session (`auth.getUser()`) and the allowlist on every `/dashboard` request.
 - `requireDashboardUser()` repeats the check in the page **and** in each data loader (`lib/dashboard-data.ts`), so service-role reads never run for an unauthenticated request.
 - Sign-in attempts are rate-limited per IP and per email. Non-allowlisted emails get the same response as a wrong password and never reach Supabase.
 - If public sign-ups are ever re-enabled, the allowlist still keeps new accounts out of the dashboard, and with no RLS policies they can't read data through the API either.

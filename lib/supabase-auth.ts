@@ -19,10 +19,10 @@ export function getSupabaseAuthConfig(): { url: string; anonKey: string } | null
 }
 
 /** Cookie-backed Supabase client for server components and server actions. */
-export function createSupabaseAuthClient() {
+export async function createSupabaseAuthClient() {
   const config = getSupabaseAuthConfig();
   if (!config) throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be set for dashboard sign-in");
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   return createServerClient(config.url, config.anonKey, {
     cookies: {
       getAll: () => cookieStore.getAll(),
@@ -30,7 +30,7 @@ export function createSupabaseAuthClient() {
         try {
           cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
         } catch {
-          // Server components can't set cookies; middleware refreshes the
+          // Server components can't set cookies; the proxy refreshes the
           // session instead, so this is safe to ignore there.
         }
       },
@@ -45,7 +45,7 @@ export function createSupabaseAuthClient() {
  */
 export const requireDashboardUser = cache(async (): Promise<User> => {
   if (!getSupabaseAuthConfig()) redirect("/login?error=config");
-  const supabase = createSupabaseAuthClient();
+  const supabase = await createSupabaseAuthClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) redirect("/login");
   if (!isAllowedDashboardEmail(data.user.email)) redirect("/login?error=forbidden");
