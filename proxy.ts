@@ -1,15 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isAllowedDashboardEmail } from "@/lib/dashboard-auth";
+import { supabaseAccessBlocked } from "@/lib/deployment-guard";
 
 // First line of defence for /dashboard: refreshes the Supabase session cookie
 // and turns away anyone who isn't a signed-in, allowlisted user. The dashboard
 // page and its data loaders check again on the server (requireDashboardUser),
 // so data is never served if this is bypassed or misconfigured.
 export async function proxy(request: NextRequest) {
-  const url = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-
   const toLogin = (error?: string) => {
     const loginUrl = new URL("/login", request.url);
     if (error) loginUrl.searchParams.set("error", error);
@@ -17,6 +15,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   };
 
+  // Vercel previews never talk to Supabase, whatever credentials they have.
+  if (supabaseAccessBlocked()) return toLogin("preview");
+
+  const url = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
   if (!url || !anonKey) return toLogin("config");
 
   let response = NextResponse.next({ request });

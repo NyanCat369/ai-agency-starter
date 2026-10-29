@@ -11,6 +11,7 @@ const errorMessages: Record<NonNullable<LoginState["error"]>, string> = {
   rate_limited: "Too many sign-in attempts. Please wait 15 minutes and try again.",
   config: "Dashboard sign-in is not configured yet. See the setup notes in .env.example.",
   server: "Sign-in is unavailable right now. Please try again shortly.",
+  preview: "Dashboard sign-in is disabled on preview deployments.",
 };
 
 function SubmitButton() {

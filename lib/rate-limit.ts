@@ -7,6 +7,8 @@
 //
 // Without those variables (local dev, or a misconfigured deploy) it falls back
 // to an in-memory counter per instance and logs a warning in production.
+// Vercel previews always use the in-memory counter (lib/deployment-guard.ts),
+// so they never write to a Redis database that production may share.
 // If Redis is unreachable the request is allowed and the error is logged:
 // losing a genuine lead is worse than briefly losing the limit.
 //
@@ -14,6 +16,7 @@
 // no personal data is stored in Redis.
 
 import { createHash } from "node:crypto";
+import { isRestrictedDeployment } from "@/lib/deployment-guard";
 
 export interface RateLimitRule {
   /** Maximum hits allowed per window. */
@@ -105,6 +108,9 @@ let warnedFallback = false;
 
 function getDefaultStore(): RateLimitStore {
   if (defaultStore) return defaultStore;
+  // Vercel previews keep their counters in memory, so they never write to a
+  // Redis database that production may share.
+  if (isRestrictedDeployment()) return (defaultStore = new MemoryRateLimitStore());
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (url && token) {

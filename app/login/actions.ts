@@ -4,10 +4,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isAllowedDashboardEmail, safeDashboardRedirect } from "@/lib/dashboard-auth";
+import { supabaseAccessBlocked } from "@/lib/deployment-guard";
 import { clientIpFromHeaders, rateLimitAll, RATE_LIMITS } from "@/lib/rate-limit";
 import { createSupabaseAuthClient, getSupabaseAuthConfig } from "@/lib/supabase-auth";
 
-export type LoginState = { error?: "invalid" | "rate_limited" | "config" | "server" };
+export type LoginState = { error?: "invalid" | "rate_limited" | "config" | "server" | "preview" };
 
 const LoginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -16,6 +17,8 @@ const LoginSchema = z.object({
 });
 
 export async function signIn(_prev: LoginState, form: FormData): Promise<LoginState> {
+  // Before rate limiting or any Supabase call.
+  if (supabaseAccessBlocked()) return { error: "preview" };
   if (!getSupabaseAuthConfig()) return { error: "config" };
 
   const parsed = LoginSchema.safeParse({

@@ -10,13 +10,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const knownErrors = new Set(["config", "forbidden"]);
+const knownErrors = new Set(["config", "forbidden", "preview"]);
 
 export default async function LoginPage(props: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const searchParams = await props.searchParams;
   const error = knownErrors.has(searchParams.error ?? "") ? searchParams.error : undefined;
   // "forbidden" (signed in but not allowlisted) is shown as a generic failure.
-  const initialError: LoginState["error"] = error === "config" ? "config" : error === "forbidden" ? "invalid" : undefined;
+  const initialError: LoginState["error"] =
+    error === "config" || error === "preview" ? error : error === "forbidden" ? "invalid" : undefined;
 
   return (
     <main className="grid min-h-screen place-items-center bg-obsidian px-4 py-16 text-zinc-100">

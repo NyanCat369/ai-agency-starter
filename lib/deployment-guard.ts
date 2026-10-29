@@ -1,6 +1,11 @@
-// Lead intake must never run on a Vercel preview deployment: a preview can
-// accidentally be given production credentials (database, AI, email, Redis).
-// Every intake path checks this before doing any of that work.
+// A Vercel preview deployment can accidentally be given production credentials
+// (database, AI, email, Redis), so previews must never use them:
+// - leadIngestionBlocked(): every lead intake path checks it before any work.
+// - supabaseAccessBlocked(): every Supabase client, sign-in, session check and
+//   dashboard data load checks it before creating a client or calling out.
+// - The rate limiter uses in-memory counters instead of shared Redis.
+// Both rules are the same; they are named separately so each call site says
+// what it protects.
 //
 // Fails closed: on Vercel, anything other than a recognised "production" or
 // "development" environment blocks intake, as does running on Vercel with no
@@ -14,8 +19,10 @@ export interface DeploymentEnv {
 }
 
 export const PREVIEW_INTAKE_ERROR = "Lead intake is disabled on preview deployments";
+export const PREVIEW_DATABASE_ERROR = "Database access is disabled on preview deployments";
 
-export function leadIngestionBlocked(
+/** True on a Vercel preview or any unrecognised Vercel environment. */
+export function isRestrictedDeployment(
   env: DeploymentEnv = {
     VERCEL: process.env.VERCEL,
     VERCEL_ENV: process.env.VERCEL_ENV,
@@ -28,3 +35,6 @@ export function leadIngestionBlocked(
   if (names.some((name) => name !== "production" && name !== "development")) return true;
   return names.length === 0 && Boolean(env.VERCEL?.trim());
 }
+
+export const leadIngestionBlocked = isRestrictedDeployment;
+export const supabaseAccessBlocked = isRestrictedDeployment;
