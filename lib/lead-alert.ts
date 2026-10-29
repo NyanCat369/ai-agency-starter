@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { leadIngestionBlocked } from "@/lib/deployment-guard";
 
 let resendClient: Resend | null = null;
 
@@ -24,6 +25,10 @@ function escapeHtml(value: string): string {
  * and must not fail the webhook.
  */
 export async function sendHotLeadAlert(alert: HotLeadAlert): Promise<void> {
+  if (leadIngestionBlocked()) {
+    console.warn("hot lead alert skipped: lead intake is disabled on preview deployments");
+    return;
+  }
   const apiKey = process.env.RESEND_API_KEY;
   const to = process.env.LEAD_ALERT_EMAIL;
   if (!apiKey || !to) {

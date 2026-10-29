@@ -1,65 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { leadIngestionBlocked, PREVIEW_INTAKE_ERROR } from "@/lib/deployment-guard";
 import { ingestLead, LeadPayloadSchema } from "@/lib/lead-intake";
+import { clientIpFromHeaders, rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { parseIncomingBody } from "@/lib/tally";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type TallyField = {
-  key?: string;
-  label?: string;
-  type?: string;
-  value?: unknown;
-  options?: { id: string; text: string }[];
-};
-
-// Tally fields are matched case-insensitively by label, so form questions can be
-// worded freely ("Full name", "Your email", ...). If no label matches, fall back
-// to the Tally field type. Timezone is optional; the schema supplies a default.
-const TALLY_FIELD_MATCHERS: Record<
-  "name" | "email" | "timezone" | "message",
-  { label: RegExp; type?: string }
-> = {
-  name: { label: /^(?!.*company).*name/i },
-  email: { label: /e-?mail/i, type: "INPUT_EMAIL" },
-  timezone: { label: /time\s*zone/i },
-  message: { label: /message|question|details|comment/i, type: "TEXTAREA" },
-};
-
-function tallyFieldValue(field: TallyField): string | undefined {
-  const { value, options } = field;
-  if (typeof value === "string") return value.trim() || undefined;
-  if (typeof value === "number") return String(value);
-  // Dropdown / multiple-choice values are arrays of option ids.
-  if (Array.isArray(value)) {
-    const text = value
-      .map((v) => options?.find((o) => o.id === v)?.text ?? String(v))
-      .join(", ");
-    return text || undefined;
-  }
-  return undefined;
-}
-
-// Flattens a Tally webhook submission into the LeadPayload shape; any other
-// body is passed through unchanged.
-function parseIncomingBody(body: unknown): unknown {
-  if (!body || typeof body !== "object") return body;
-  const data = (body as { data?: { fields?: unknown; responseId?: string } }).data;
-  if (!data) return body;
-
-  const fields = Array.isArray(data.fields) ? (data.fields as TallyField[]) : [];
-  const flat: Record<string, string> = { source: "tally" };
-  if (data.responseId) flat.external_id = data.responseId;
-
-  for (const [key, matcher] of Object.entries(TALLY_FIELD_MATCHERS)) {
-    const field =
-      fields.find((f) => f.label && matcher.label.test(f.label)) ??
-      (matcher.type ? fields.find((f) => f.type === matcher.type) : undefined);
-    const value = field && tallyFieldValue(field);
-    if (value) flat[key] = value;
-  }
-  return flat;
-}
 
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET;
@@ -74,6 +21,20 @@ function isAuthorized(req: NextRequest): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  // Before anything else, including the rate limiter (which writes to Redis).
+  if (leadIngestionBlocked()) {
+    return NextResponse.json({ error: PREVIEW_INTAKE_ERROR }, { status: 503 });
+  }
+
+  // Limit before auth so unauthenticated floods are throttled too.
+  const limit = await rateLimit("webhook-ip", clientIpFromHeaders(req.headers), RATE_LIMITS.webhookPerIp);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
+  }
+
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -92,6 +53,12 @@ export async function POST(req: NextRequest) {
       { status: 422 },
     );
   }
-  const result = await ingestLead(parsed.data, body);
-  return NextResponse.json(result.body, { status: result.status });
+
+  try {
+    const result = await ingestLead(parsed.data, body);
+    return NextResponse.json(result.body, { status: result.status });
+  } catch (err) {
+    console.error("webhook lead ingest failed", err);
+    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+  }
 }

@@ -130,26 +130,24 @@ create trigger appointments_updated_at before update on appointments
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security
--- The webhook writes with the service-role key (bypasses RLS).
--- Authenticated dashboard users get read access; tighten per-tenant as needed.
+-- RLS is enabled with no policies, so the anon and authenticated roles can't
+-- read or write these tables through the API. All app access (lead intake,
+-- webhook, dashboard) goes through server code using the service-role key,
+-- which bypasses RLS; the dashboard checks the signed-in user against
+-- DASHBOARD_ALLOWED_EMAILS before reading. See docs/supabase-security.md.
+--
+-- Do not add "to authenticated using (true)" policies: they would let any
+-- signed-in Supabase user read every row. For multi-client access, add
+-- per-client policies scoped to auth.uid() instead.
 -- ---------------------------------------------------------------------------
 alter table leads         enable row level security;
 alter table conversations enable row level security;
 alter table messages      enable row level security;
 alter table appointments  enable row level security;
 
-drop policy if exists "authenticated read leads" on leads;
-create policy "authenticated read leads" on leads
-  for select to authenticated using (true);
-
+-- Earlier versions of this file created blanket read policies. Dropping them
+-- here keeps re-runs of this file from leaving them in place.
+drop policy if exists "authenticated read leads"         on leads;
 drop policy if exists "authenticated read conversations" on conversations;
-create policy "authenticated read conversations" on conversations
-  for select to authenticated using (true);
-
-drop policy if exists "authenticated read messages" on messages;
-create policy "authenticated read messages" on messages
-  for select to authenticated using (true);
-
-drop policy if exists "authenticated read appointments" on appointments;
-create policy "authenticated read appointments" on appointments
-  for select to authenticated using (true);
+drop policy if exists "authenticated read messages"      on messages;
+drop policy if exists "authenticated read appointments"  on appointments;
