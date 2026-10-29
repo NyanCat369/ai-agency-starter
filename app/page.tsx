@@ -24,6 +24,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { checkoutEnabled } from "@/lib/checkout";
 import { submitLead, type LeadFormState } from "./actions";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -472,6 +473,7 @@ export default function Home() {
 
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get("checkout");
+    if (!checkoutEnabled()) return;
     if (status === "success" || status === "cancelled" || status === "error") setCheckout(status);
   }, []);
 
@@ -743,30 +745,32 @@ export default function Home() {
                 <SetupCard />
                 <RetainerCard />
               </RevealGrid>
-              <form
-                data-reveal
-                action="/api/checkout"
-                method="POST"
-                className="mt-8 flex flex-col items-center justify-between gap-4 rounded-2xl border border-zinc-800/60 bg-zinc-900/50 p-6 backdrop-blur-xl sm:flex-row"
-              >
-                <input type="hidden" name="lang" value="en" />
-                <div>
-                  <p className="text-sm text-zinc-200">
-                    Already agreed the details with us? €1,200 due today (setup + first month), then €200 per month.
-                    Cancel anytime.
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400">
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    Secure payment via Stripe
-                  </p>
-                </div>
-                <button
-                  type="submit"
-                  className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-zinc-100 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-white sm:w-auto"
+              {checkoutEnabled() && (
+                <form
+                  data-reveal
+                  action="/api/checkout"
+                  method="POST"
+                  className="mt-8 flex flex-col items-center justify-between gap-4 rounded-2xl border border-zinc-800/60 bg-zinc-900/50 p-6 backdrop-blur-xl sm:flex-row"
                 >
-                  Start onboarding <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </form>
+                  <input type="hidden" name="lang" value="en" />
+                  <div>
+                    <p className="text-sm text-zinc-200">
+                      Already agreed the details with us? €1,200 due today (setup + first month), then €200 per month.
+                      Cancel anytime.
+                    </p>
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400">
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      Secure payment via Stripe
+                    </p>
+                  </div>
+                  <button
+                    type="submit"
+                    className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-zinc-100 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-white sm:w-auto"
+                  >
+                    Start onboarding <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </form>
+              )}
             </div>
           </section>
 

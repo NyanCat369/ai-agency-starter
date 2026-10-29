@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import Stripe from "stripe";
+import { checkoutEnabled } from "@/lib/checkout";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +41,8 @@ function lineItems(): Stripe.Checkout.SessionCreateParams.LineItem[] {
 // Plain form POST from the landing page: one-time setup fee is billed on the
 // first invoice of the monthly subscription, then we 303 to Stripe Checkout.
 export async function POST(req: NextRequest) {
+  if (!checkoutEnabled()) return new NextResponse(null, { status: 404 });
+
   const secret = process.env.STRIPE_SECRET_KEY;
   const origin = req.nextUrl.origin;
   if (!secret) {
