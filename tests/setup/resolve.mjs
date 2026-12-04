@@ -13,6 +13,12 @@ function isFile(url) {
 }
 
 export async function resolve(specifier, context, nextResolve) {
+  // "server-only" throws unless resolved with the react-server condition, as
+  // Next.js does for server code. Tests run server code, so resolve it (and
+  // only it) that way, which loads the package's empty stub.
+  if (specifier === "server-only") {
+    return nextResolve(specifier, { ...context, conditions: [...context.conditions, "react-server"] });
+  }
   if (specifier.startsWith("@/")) {
     const base = new URL(specifier.slice(2), root).href;
     const match = [base, ...extensions.map((ext) => base + ext)].find(isFile);
