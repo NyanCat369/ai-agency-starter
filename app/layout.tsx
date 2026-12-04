@@ -15,9 +15,9 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "JKM Growth | Outbound Lead Generation for UK MSPs",
+  title: "JKM Growth | Outbound Lead Generation for MSPs in the UK and US",
   description:
-    "Managed outbound prospecting for UK Managed IT Service Providers: we find the right businesses, contact decision-makers with researched emails and arrange introductory calls in your diary.",
+    "Managed outbound prospecting for Managed IT Service Providers (MSPs) in the UK and US: we find the right businesses, contact decision-makers with researched emails and arrange introductory calls in your diary.",
 };
 
 export default function RootLayout({

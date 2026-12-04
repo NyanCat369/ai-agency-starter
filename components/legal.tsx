@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { contactEmail, mailtoHref } from "@/lib/contact";
 
 // Legal pages are drafts until LEGAL_PAGES_PUBLISHED=true, which should only be
 // set once every <Missing> detail is filled in and the text has been reviewed.
@@ -38,16 +39,22 @@ export function LegalDocument({ title, lastUpdated, children }: { title: string;
   const published = legalPagesPublished();
 
   if (!published && !showDraft()) {
+    const email = contactEmail();
     return (
       <article>
         <h1 className="text-3xl font-semibold tracking-tight text-zinc-50">{title}</h1>
         <p className="mt-6 text-zinc-300">
           Our {title.toLowerCase()} is being finalised and will be published here shortly.
         </p>
-        <p className="mt-4 text-zinc-400">
-          If you have a question about how we handle your information in the meantime, please contact us using the
-          enquiry form on our <a href="/#audit" className="text-teal-300 underline underline-offset-2">homepage</a>.
-        </p>
+        {email && (
+          <p className="mt-4 text-zinc-400">
+            If you have a question about how we handle your information in the meantime, please email us at{" "}
+            <a href={mailtoHref(email)} className="text-teal-300 underline underline-offset-2">
+              {email}
+            </a>
+            .
+          </p>
+        )}
       </article>
     );
   }

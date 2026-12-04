@@ -37,8 +37,8 @@ export default function TermsPage() {
       <h2 id="term">5. Term and cancellation</h2>
       <p>
         <Missing>
-          minimum term and notice period. Note: the website currently says &ldquo;Cancel anytime&rdquo; and &ldquo;no
-          lock-in&rdquo;; these terms must match whatever you decide
+          minimum term and notice period. Note: the website now describes a 3-month initial term, then rolling
+          monthly; these terms must match
         </Missing>
       </p>
       <p>

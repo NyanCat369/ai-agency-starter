@@ -13,7 +13,7 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
       <header className="border-b border-zinc-800/60 bg-zinc-950/80">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <a href="/" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400">
-            <Image src="/logo.png" alt="JKM Growth Systems — home" width={2172} height={724} className="h-9 w-auto" />
+            <Image src="/logo-jkm-growth.png" alt="JKM Growth — home" width={2030} height={384} className="h-6 w-auto" />
           </a>
           <a href="/" className="text-sm text-zinc-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400">
             Back to site

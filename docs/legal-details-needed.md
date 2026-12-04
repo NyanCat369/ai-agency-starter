@@ -33,7 +33,7 @@ To review the drafts: run `npm run dev` and open `/privacy`, `/terms` and
 
 ## Terms of Service
 
-- [ ] Minimum term and notice period. The site currently says "Cancel anytime" and "no lock-in"; either keep that or update the site and terms together.
+- [ ] Minimum term and notice period. The site now describes a 3-month initial term, then rolling monthly; the terms must match.
 - [ ] Setup fee refund policy
 - [ ] VAT treatment (B2B services to UK clients from Slovenia: confirm with your accountant)
 - [ ] Late payment terms
