@@ -38,3 +38,6 @@ next-env.d.ts
 
 # reports
 reports/
+
+# Next.js-generated agent instructions
+AGENTS.md
