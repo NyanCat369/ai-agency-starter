@@ -2,204 +2,168 @@ import { LegalDocument, Missing, legalMetadata } from "@/components/legal";
 
 export const metadata = legalMetadata("Privacy Policy", "How JKM Growth collects and uses personal information.");
 
+const PRIVACY_EMAIL = "boris@jkmgrowth.com";
+
+function Email() {
+  return <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>;
+}
+
 export default function PrivacyPolicyPage() {
   return (
     <LegalDocument title="Privacy Policy" lastUpdated="">
       <p>
-        This policy explains how JKM Growth collects and uses personal information when you visit our website, send us
-        an enquiry or become a client.
+        This policy explains what personal information JKM Growth holds, why, and what you can do about it. It covers
+        three groups of people: visitors to our website, people at businesses we contact by email, and our clients.
       </p>
 
       <h2 id="who-we-are">1. Who we are</h2>
       <p>
-        JKM Growth is the trading name of <Missing>registered company name and legal form</Missing>, registered in{" "}
-        <Missing>country of registration</Missing> under company number <Missing>registration number</Missing>, VAT
-        number <Missing>VAT ID</Missing>, with its registered office at <Missing>registered address</Missing>.
+        JKM Growth is operated by Boris Jakimovski and based in Ljubljana, Slovenia (EU). The legal entity is{" "}
+        <Missing>COMPANY NAME AND REGISTRATION NUMBER</Missing>, <Missing>POSTAL ADDRESS</Missing>.
       </p>
       <p>
-        We are the controller of the personal information described in this policy. You can contact us about privacy at{" "}
-        <Missing>privacy contact email</Missing>.
+        We are the controller of the information described here. For anything about this policy or your data, email{" "}
+        <Email />.
       </p>
 
-      <h2 id="what-we-collect">2. Information we collect</h2>
-      <ul>
-        <li>
-          <strong>Enquiries:</strong> your name, work email address, phone number (optional), company name and the
-          message you send through our website enquiry form or our hosted forms.
-        </li>
-        <li>
-          <strong>Clients:</strong> contact and billing details, and the information needed to deliver our services.
-          Payments are processed by Stripe; we do not receive or store full card details.
-        </li>
-        <li>
-          <strong>Security data:</strong> your IP address and email address are used briefly to limit repeated
-          submissions and protect our forms from abuse. They are stored only in an irreversible, hashed form for up
-          to one hour.
-        </li>
-      </ul>
-
-      <h2 id="how-we-use-it">3. How we use it and our lawful basis</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Purpose</th>
-            <th>Lawful basis</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Replying to your enquiry and arranging an introductory call</td>
-            <td>
-              Legitimate interests (responding to business enquiries) and steps taken at your request before entering
-              a contract
-            </td>
-          </tr>
-          <tr>
-            <td>
-              Using an AI service to summarise your enquiry and help us prioritise it. A member of our team decides how
-              to follow up; this does not produce decisions with legal or similarly significant effects for you.{" "}
-              <Missing>confirm this reflects your process</Missing>
-            </td>
-            <td>Legitimate interests (handling enquiries efficiently)</td>
-          </tr>
-          <tr>
-            <td>Providing services to clients, invoicing and payment</td>
-            <td>Contract; legal obligation (accounting and tax records)</td>
-          </tr>
-          <tr>
-            <td>Protecting our website from spam and abuse</td>
-            <td>Legitimate interests (security)</td>
-          </tr>
-        </tbody>
-      </table>
+      <h2 id="visitors">2. Website visitors</h2>
       <p>
-        <Missing>legitimate interests assessment reference, once completed</Missing>
+        Our hosting provider, Vercel, records basic technical details when you load a page, such as your IP address,
+        browser type and the pages requested. We use this only to run the site and keep it secure. Our legal basis is
+        legitimate interests (operating a secure website).
+      </p>
+      <p>We do not use cookies, analytics or tracking on this website. See section 9.</p>
+
+      <h2 id="prospects">3. People we contact about our services</h2>
+      <p>
+        We email people at businesses in the UK and US who we think may be interested in our outreach services. If you
+        received an email from us, this section explains where we got your details. You did not give them to us
+        directly, so this is our notice under Article 14 of the GDPR and UK GDPR.
+      </p>
+      <h3>What we hold</h3>
+      <p>
+        Your name, job title, company, work email address, company website, city, and short notes about your business
+        taken from public sources.
+      </p>
+      <h3>Where it comes from</h3>
+      <p>Public business sources, such as your company&apos;s website, and the business contact database Apollo.io.</p>
+      <h3>Why we use it and our legal basis</h3>
+      <p>
+        To contact you about our services, business to business. Our legal basis is legitimate interests (Article
+        6(1)(f) GDPR and UK GDPR): we have a genuine interest in offering our services to businesses that may need
+        them, we use work contact details only, and you can opt out at any time.
+      </p>
+      <h3>How to opt out</h3>
+      <p>
+        Reply &ldquo;not interested&rdquo; to any of our emails, or email <Email />. We will add your email address to
+        our suppression list and never email you again.
+      </p>
+      <h3>How long we keep it</h3>
+      <p>
+        If you don&apos;t reply, we delete your details within 12 months. If you opt out, we keep only your email address
+        on our suppression list, so that we never contact you again.
       </p>
 
-      <h2 id="sharing">4. Who we share it with</h2>
+      <h2 id="clients">4. Clients</h2>
       <p>
-        We use the following service providers to run our website and services. They process personal information on
-        our behalf under contract. <Missing>confirm each provider, that a data processing agreement is in place, and the data location</Missing>
+        If you book a call or become a client, we hold your contact details, the details of your booking, our emails
+        with you, and the contract, invoicing and business information needed to deliver our services.
+      </p>
+      <p>
+        Our legal basis is taking steps at your request before a contract and performing the contract, and our legal
+        obligations for accounting and tax records.
+      </p>
+
+      <h2 id="ai">5. Use of AI</h2>
+      <p>
+        We use Anthropic&apos;s AI service to help draft our emails, using the information described above. It does not
+        make decisions about you.
+      </p>
+
+      <h2 id="providers">6. Service providers</h2>
+      <p>
+        We use these providers to run our business. Those acting for us process data only on our instructions and under
+        a contract. We do not sell personal information.
       </p>
       <table>
         <thead>
           <tr>
             <th>Provider</th>
-            <th>Purpose</th>
-            <th>Location</th>
+            <th>What for</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td>Vercel</td>
             <td>Website hosting</td>
-            <td>
-              <Missing>confirm</Missing>
-            </td>
           </tr>
           <tr>
             <td>Supabase</td>
-            <td>Database for enquiries and client records</td>
-            <td>
-              <Missing>project region</Missing>
-            </td>
+            <td>Database for prospect and client records</td>
+          </tr>
+          <tr>
+            <td>Google Workspace</td>
+            <td>Email</td>
+          </tr>
+          <tr>
+            <td>Cal.com</td>
+            <td>Call bookings</td>
           </tr>
           <tr>
             <td>Anthropic</td>
-            <td>AI processing of enquiry text</td>
-            <td>
-              <Missing>confirm</Missing>
-            </td>
+            <td>AI help with drafting emails</td>
           </tr>
           <tr>
-            <td>Resend</td>
-            <td>Internal email notifications about new enquiries</td>
-            <td>
-              <Missing>confirm</Missing>
-            </td>
-          </tr>
-          <tr>
-            <td>Stripe</td>
-            <td>Payments and billing</td>
-            <td>
-              <Missing>confirm</Missing>
-            </td>
-          </tr>
-          <tr>
-            <td>Tally</td>
-            <td>Hosted enquiry forms (where used)</td>
-            <td>
-              <Missing>confirm</Missing>
-            </td>
+            <td>Apollo.io</td>
+            <td>Business contact data</td>
           </tr>
           <tr>
             <td>Upstash</td>
-            <td>Abuse protection (hashed identifiers only)</td>
-            <td>
-              <Missing>database region</Missing>
-            </td>
+            <td>Rate limiting to protect our sign-in and forms from abuse (stores scrambled identifiers only)</td>
           </tr>
         </tbody>
       </table>
-      <p>We do not sell personal information.</p>
 
-      <h2 id="transfers">5. International transfers</h2>
+      <h2 id="transfers">7. International transfers</h2>
       <p>
-        Some providers process data outside the UK and the European Economic Area. Where they do, we rely on{" "}
-        <Missing>transfer mechanism for each provider, e.g. adequacy regulations, the UK International Data Transfer Addendum or EU Standard Contractual Clauses</Missing>
-        .
+        Several of these providers are based in the US, so your data may be handled outside the UK and the European
+        Economic Area. When that happens we rely on one of two safeguards: the country or provider is officially
+        recognised as protecting data to an equivalent standard (an &ldquo;adequacy&rdquo; decision, such as the EU&ndash;US
+        Data Privacy Framework and its UK extension), or the provider has signed the standard contract terms approved by
+        the European Commission and the UK (Standard Contractual Clauses). Email us for more detail.
       </p>
 
-      <h2 id="retention">6. How long we keep it</h2>
+      <h2 id="rights">8. Your rights</h2>
+      <p>You have the right to:</p>
       <ul>
-        <li>
-          Enquiries that do not become clients: <Missing>retention period</Missing>
-        </li>
-        <li>
-          Client records: <Missing>retention period</Missing>
-        </li>
-        <li>
-          Accounting records: <Missing>statutory period</Missing>
-        </li>
+        <li>ask for a copy of the information we hold about you</li>
+        <li>have it corrected</li>
+        <li>have it deleted</li>
+        <li>object to our use of it, including for direct marketing, at any time</li>
       </ul>
-
-      <h2 id="data-protection">7. Your rights</h2>
       <p>
-        Under UK and EU data protection law you have the right to access your personal information, have it corrected
-        or erased, restrict or object to its use (including for direct marketing, at any time), and receive it in a
-        portable format. Where we rely on consent, you can withdraw it at any time. To exercise these rights, contact{" "}
-        <Missing>privacy contact email</Missing>.
+        To use any of these rights, email <Email />. We will reply within one month.
       </p>
       <p>
-        You can complain to the UK Information Commissioner&apos;s Office (
-        <a href="https://ico.org.uk" rel="noopener noreferrer">
-          ico.org.uk
-        </a>
-        ) or to the Information Commissioner of the Republic of Slovenia (
+        You can also complain to the Information Commissioner of the Republic of Slovenia (
         <a href="https://www.ip-rs.si" rel="noopener noreferrer">
           ip-rs.si
         </a>
-        ). We would appreciate the chance to address your concern first.
-      </p>
-      <p>
-        UK representative: <Missing>name and contact details, if a UK representative is appointed under Article 27 UK GDPR</Missing>
-      </p>
-
-      <h2 id="outreach">8. If we contacted you about our services</h2>
-      <p>
-        <Missing>
-          To be completed before any outbound campaign begins: where we obtained your business contact details, the
-          legitimate interests we rely on, how to opt out, and how long we keep the data
-        </Missing>
+        ) or, in the UK, the Information Commissioner&apos;s Office (
+        <a href="https://ico.org.uk" rel="noopener noreferrer">
+          ico.org.uk
+        </a>
+        ). We would appreciate the chance to sort it out first.
       </p>
 
       <h2 id="cookies">9. Cookies</h2>
       <p>
-        See our <a href="/cookies">Cookie Policy</a>.
+        Our website does not set any cookies for visitors. If that changes, we will update this policy and our{" "}
+        <a href="/cookies">Cookie Policy</a>, and ask for your consent where the law requires it.
       </p>
 
       <h2 id="changes">10. Changes to this policy</h2>
-      <p>We will post any changes on this page and update the date above.</p>
+      <p>We will post any changes on this page and update the date at the top.</p>
     </LegalDocument>
   );
 }

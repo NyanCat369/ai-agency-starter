@@ -16,20 +16,23 @@ To review the drafts: run `npm run dev` and open `/privacy`, `/terms` and
 - [ ] Company registration number (matična številka)
 - [ ] VAT ID (ID za DDV), or confirmation that you're not VAT-registered
 - [ ] Registered office address
-- [ ] General contact email
-- [ ] Privacy contact email (can be the same)
+- [x] General and privacy contact email: boris@jkmgrowth.com
 
 ## Privacy Policy
 
-- [ ] Confirm the processor list and that a data processing agreement is in place with each: Vercel, Supabase, Anthropic, Resend, Stripe, Tally (if used), Upstash (once configured)
-- [ ] Data location for each (Supabase project region, Upstash database region, etc.)
-- [ ] International transfer mechanism for each non-UK/EEA provider
-- [ ] Retention periods: enquiries that don't convert, client records, accounting records (Slovenian statutory period)
-- [ ] Confirm the AI-assisted enquiry triage description matches your process (a person decides how to follow up)
-- [ ] Legitimate interests assessment for handling enquiries (and, before outbound, for prospecting)
-- [ ] Decision on a **UK representative** under Article 27 UK GDPR. As a non-UK business offering services to UK businesses and processing UK personal data, you may need one. Take advice.
+The December 2026 rewrite covers website visitors, cold-email prospects (with
+the Article 14 notice) and clients. Its only placeholders are
+`[COMPANY NAME AND REGISTRATION NUMBER]` and `[POSTAL ADDRESS]`, plus the
+publication date.
+
+- [ ] Fill in the company name, registration number and postal address once the business is registered
+- [ ] Confirm a data processing agreement is in place with each provider: Vercel, Supabase, Google Workspace, Cal.com, Anthropic, Apollo.io, Upstash
+- [ ] Confirm the transfer safeguard for each US provider (Data Privacy Framework certification or SCCs), so you can answer "email us for more detail"
+- [ ] Write down a legitimate interests assessment for prospecting (keep it on file; not published)
+- [ ] Link to `/privacy` in every cold email, so the Article 14 notice reaches prospects within a month and at the latest with the first email
+- [ ] Decision on a **UK representative** under Article 27 UK GDPR. As a non-UK business processing UK prospects' data, you may need one. Take advice.
 - [ ] Whether a Data Protection Officer is required (usually not at your size, but confirm)
-- [ ] Section 8 ("If we contacted you"): sources of prospect data, opt-out method and retention. **Must be completed before any outbound campaign** (UK GDPR Article 14 notice).
+- [ ] If the website enquiry form (`NEXT_PUBLIC_ENABLE_LEAD_FORM`) is switched back on, add it and Resend to the policy first
 
 ## Terms of Service
 
@@ -45,7 +48,6 @@ To review the drafts: run `npm run dev` and open `/privacy`, `/terms` and
 
 ## Cookie Policy
 
-- [ ] Contact email
 - [ ] Re-check the page if you add analytics, chat widgets, embedded calendars or any third-party script. Most need a consent banner under PECR.
 
 ## Website footer (after the above)
