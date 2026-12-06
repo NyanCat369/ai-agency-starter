@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import { signIn, type LoginState } from "./actions";
 
 const inputClass =
@@ -28,7 +29,7 @@ function SubmitButton() {
 }
 
 export function LoginForm({ next, initialError }: { next?: string; initialError?: LoginState["error"] }) {
-  const [state, formAction] = useFormState<LoginState, FormData>(signIn, { error: initialError });
+  const [state, formAction] = useActionState<LoginState, FormData>(signIn, { error: initialError });
 
   return (
     <form action={formAction} className="space-y-4">

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState, useEffect } from "react";
+import { useFormStatus } from "react-dom";
 import { clearStaleSession, requestMagicLink } from "./actions";
 import type { PortalLinkState } from "@/lib/portal-login";
 
@@ -38,7 +38,7 @@ function SubmitButton() {
 }
 
 export function PortalLoginForm({ notice }: { notice?: PortalLoginNotice }) {
-  const [state, formAction] = useFormState<PortalLinkState, FormData>(requestMagicLink, { status: "idle" });
+  const [state, formAction] = useActionState<PortalLinkState, FormData>(requestMagicLink, { status: "idle" });
 
   // The session behind no_access was revoked on the server; remove its cookie.
   useEffect(() => {
