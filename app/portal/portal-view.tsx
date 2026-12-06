@@ -26,26 +26,35 @@ const statusLabels: Record<MeetingStatus, string> = {
 const shortDate = (day: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
-export interface PortalViewProps {
+export type PortalViewProps = {
   clientName: string;
-  email: string;
   range: PortalRange;
   stats: PortalStats;
   meetings: PortalMeeting[];
   now: Date;
-}
+} & (
+  // The client's own portal: their email and a sign-out button in the header.
+  | { mode: "portal"; email: string }
+  // Inside the admin dashboard: no account controls, range links stay on /dashboard.
+  | { mode: "admin"; rangeHref: (range: PortalRange) => string }
+);
 
-export function PortalView({ clientName, email, range, stats, meetings, now }: PortalViewProps) {
+export function PortalView(props: PortalViewProps) {
+  const { clientName, range, stats, meetings, now } = props;
   const { totals } = stats;
   const rangeLabel = `last ${range} days`;
   const hasActivity = stats.days.some((d) => d.sent > 0 || d.replies > 0);
+  const rangeHref = props.mode === "admin" ? props.rangeHref : (value: PortalRange) => `/portal?range=${value}`;
+  const Outer = props.mode === "portal" ? "main" : "div";
 
   return (
-    <main className="min-h-screen bg-obsidian px-4 py-8 text-zinc-100 sm:px-6 sm:py-10">
+    <Outer className={props.mode === "portal" ? "min-h-screen bg-obsidian px-4 py-8 text-zinc-100 sm:px-6 sm:py-10" : "text-zinc-100"}>
       <div className="mx-auto max-w-5xl">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800 pb-6">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">JKM Growth client portal</p>
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+              {props.mode === "portal" ? "JKM Growth client portal" : "Client view: what this client sees in their portal"}
+            </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-50">{clientName}</h1>
             <p className="mt-1 text-sm text-zinc-400">
               {stats.lastSyncedAt ? (
@@ -58,17 +67,19 @@ export function PortalView({ clientName, email, range, stats, meetings, now }: P
               )}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-zinc-500 sm:inline">{email}</span>
-            <form action={signOutPortal}>
-              <button
-                type="submit"
-                className="rounded-md border border-zinc-800 px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-              >
-                Sign out
-              </button>
-            </form>
-          </div>
+          {props.mode === "portal" && (
+            <div className="flex items-center gap-3">
+              <span className="hidden text-sm text-zinc-500 sm:inline">{props.email}</span>
+              <form action={signOutPortal}>
+                <button
+                  type="submit"
+                  className="rounded-md border border-zinc-800 px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                >
+                  Sign out
+                </button>
+              </form>
+            </div>
+          )}
         </header>
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
@@ -78,7 +89,7 @@ export function PortalView({ clientName, email, range, stats, meetings, now }: P
               {shortDate(stats.from)} – {shortDate(stats.to)} (UTC days)
             </p>
           </div>
-          <RangeToggle current={range} />
+          <RangeToggle current={range} href={rangeHref} />
         </div>
 
         <section aria-label="Key figures" className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-zinc-800 bg-zinc-800 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
@@ -157,7 +168,7 @@ export function PortalView({ clientName, email, range, stats, meetings, now }: P
           {meetings.length > 0 ? <MeetingsTable meetings={meetings} /> : <p className="px-5 py-10 text-sm text-zinc-500">No meetings to show yet. Booked meetings will appear here.</p>}
         </section>
       </div>
-    </main>
+    </Outer>
   );
 }
 
@@ -171,13 +182,13 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
   );
 }
 
-function RangeToggle({ current }: { current: PortalRange }) {
+function RangeToggle({ current, href }: { current: PortalRange; href: (range: PortalRange) => string }) {
   return (
     <nav aria-label="Date range" className="flex rounded-md border border-zinc-800 p-0.5 text-sm">
       {([7, 30] as const).map((value) => (
         <Link
           key={value}
-          href={`/portal?range=${value}`}
+          href={href(value)}
           aria-current={value === current ? "page" : undefined}
           className={`rounded px-3 py-1 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
             value === current ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"

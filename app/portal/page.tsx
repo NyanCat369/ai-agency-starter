@@ -15,5 +15,5 @@ export default async function PortalPage(props: { searchParams: Promise<{ range?
   const range = parseRange((await props.searchParams).range);
   const user = await requirePortalUser();
   const [stats, meetings] = await Promise.all([getPortalStats(range), getPortalMeetings()]);
-  return <PortalView clientName={user.clientName} email={user.email} range={range} stats={stats} meetings={meetings} now={new Date()} />;
+  return <PortalView mode="portal" clientName={user.clientName} email={user.email} range={range} stats={stats} meetings={meetings} now={new Date()} />;
 }

@@ -96,3 +96,11 @@ test("the check catches direct and indirect service-role imports", () => {
 test("lib/supabase-auth.ts (the session client) is not mistaken for the service-role client", () => {
   assert.deepEqual(findServiceRoleImports([join(root, "lib", "supabase-auth.ts")]), []);
 });
+
+test("admin portal loaders are outside the portal scan, and the checker would flag them", () => {
+  const entries = portalEntryFiles().map(rel);
+  assert.ok(!entries.includes("lib/admin-portal-data.ts"), "admin loaders must not be named lib/portal-*");
+  assert.ok(!entries.some((f) => f.startsWith("app/dashboard/")));
+  const admin = findServiceRoleImports([join(root, "lib", "admin-portal-data.ts")]);
+  assert.ok(admin.some((v) => v === "lib/admin-portal-data.ts -> lib/supabase.ts"), admin.join("\n"));
+});
