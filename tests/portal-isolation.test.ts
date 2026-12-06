@@ -23,12 +23,12 @@ function walk(dir: string): string[] {
   });
 }
 
-/** Portal entry points: everything under app/portal plus lib/portal-*. */
+/** Portal entry points: everything under app/portal and app/auth, plus lib/portal-*. */
 export function portalEntryFiles(): string[] {
   const lib = readdirSync(join(root, "lib"))
     .filter((name) => name.startsWith("portal-") && SOURCE.test(name))
     .map((name) => join(root, "lib", name));
-  return [...walk(join(root, "app", "portal")), ...lib];
+  return [...walk(join(root, "app", "portal")), ...walk(join(root, "app", "auth")), ...lib];
 }
 
 // Static imports, re-exports, dynamic import() and require().
@@ -73,7 +73,9 @@ export function findServiceRoleImports(entries: string[]): string[] {
 
 test("portal code never reaches the service-role client", () => {
   const entries = portalEntryFiles();
-  assert.ok(entries.some((f) => rel(f) === "lib/portal-auth.ts"), "lib/portal-auth.ts should be checked");
+  for (const expected of ["lib/portal-auth.ts", "lib/portal-login.ts", "app/portal/page.tsx", "app/portal/login/actions.ts", "app/auth/confirm/route.ts"]) {
+    assert.ok(entries.some((f) => rel(f) === expected), `${expected} should be checked`);
+  }
   assert.deepEqual(findServiceRoleImports(entries), []);
 });
 

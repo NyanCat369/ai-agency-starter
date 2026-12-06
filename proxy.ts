@@ -3,12 +3,36 @@ import { createServerClient } from "@supabase/ssr";
 import { isAllowedDashboardEmail } from "@/lib/dashboard-auth";
 import { supabaseAccessBlocked } from "@/lib/deployment-guard";
 
-// First line of defence for /dashboard: refreshes the Supabase session cookie
-// and turns away anyone who isn't a signed-in, allowlisted user. The dashboard
-// page and its data loaders check again on the server (requireDashboardUser),
-// so data is never served if this is bypassed or misconfigured.
+// First line of defence for /dashboard and /portal: refreshes the Supabase
+// session cookie and turns away anyone without a session.
+// - /dashboard also requires an allowlisted email. The page and its data
+//   loaders check again on the server (requireDashboardUser).
+// - /portal only requires a session here; membership is checked on the server
+//   by requirePortalUser(). /portal/login is public and is passed straight
+//   through without calling Supabase.
+// So data is never served if this is bypassed or misconfigured.
+
+const isPortalPath = (path: string) => path === "/portal" || path.startsWith("/portal/");
+const isPortalLogin = (path: string) => path === "/portal/login" || path.startsWith("/portal/login/");
+
+function noStore(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const portal = isPortalPath(path);
+
+  if (portal && isPortalLogin(path)) return noStore(NextResponse.next({ request }));
+
   const toLogin = (error?: string) => {
+    if (portal) {
+      const loginUrl = new URL("/portal/login", request.url);
+      if (error) loginUrl.searchParams.set("error", error);
+      return noStore(NextResponse.redirect(loginUrl));
+    }
     const loginUrl = new URL("/login", request.url);
     if (error) loginUrl.searchParams.set("error", error);
     loginUrl.searchParams.set("next", request.nextUrl.pathname);
@@ -37,13 +61,11 @@ export async function proxy(request: NextRequest) {
 
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return toLogin();
-  if (!isAllowedDashboardEmail(data.user.email)) return toLogin("forbidden");
+  if (!portal && !isAllowedDashboardEmail(data.user.email)) return toLogin("forbidden");
 
-  response.headers.set("Cache-Control", "private, no-store");
-  response.headers.set("X-Robots-Tag", "noindex, nofollow");
-  return response;
+  return noStore(response);
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  matcher: ["/dashboard/:path*", "/portal/:path*"],
 };

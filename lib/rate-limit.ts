@@ -200,4 +200,7 @@ export const RATE_LIMITS = {
   webhookPerIp: { limit: 60, windowSeconds: 60 },
   loginPerIp: { limit: 10, windowSeconds: 15 * 60, failClosed: true },
   loginPerEmail: { limit: 5, windowSeconds: 15 * 60, failClosed: true },
+  // Portal magic links: per address it also caps how many emails one inbox can be sent.
+  portalLinkPerIp: { limit: 10, windowSeconds: 15 * 60, failClosed: true },
+  portalLinkPerEmail: { limit: 3, windowSeconds: 60 * 60, failClosed: true },
 } as const satisfies Record<string, RateLimitRule>;

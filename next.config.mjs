@@ -9,11 +9,23 @@ export const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// Client portal and magic-link pages: never indexed, never stored by a shared
+// cache. The proxy and the /auth/confirm route set these too; this covers any
+// response that doesn't pass through them.
+export const privateHeaders = [
+  { key: "Cache-Control", value: "private, no-store" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/portal/:path*", headers: privateHeaders },
+      { source: "/auth/:path*", headers: privateHeaders },
+    ];
   },
   async redirects() {
     return [
