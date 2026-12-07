@@ -104,7 +104,7 @@ test("failClosed rules block when the store fails; others still allow", async (t
   assert.equal((await rateLimit("t", "x", { ...rule, failClosed: false }, broken)).ok, true);
 });
 
-test("login and portal-link limits fail closed on a store outage; lead form and webhook limits fail open", async (t) => {
+test("login, portal-link and sync limits fail closed on a store outage; lead form and webhook limits fail open", async (t) => {
   t.mock.method(console, "error", () => {});
   const broken: RateLimitStore = { hit: async () => Promise.reject(new Error("down")) };
 
@@ -129,7 +129,7 @@ test("login and portal-link limits fail closed on a store outage; lead form and 
   assert.equal((await rateLimit("webhook-ip", "203.0.113.7", RATE_LIMITS.webhookPerIp, broken)).ok, true);
 
   for (const [name, r] of Object.entries(RATE_LIMITS)) {
-    assert.equal(Boolean((r as { failClosed?: boolean }).failClosed), name.startsWith("login") || name.startsWith("portalLink"), name);
+    assert.equal(Boolean((r as { failClosed?: boolean }).failClosed), name.startsWith("login") || name.startsWith("portalLink") || name.startsWith("sync"), name);
   }
 });
 

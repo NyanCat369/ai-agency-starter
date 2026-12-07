@@ -203,4 +203,7 @@ export const RATE_LIMITS = {
   // Portal magic links: per address it also caps how many emails one inbox can be sent.
   portalLinkPerIp: { limit: 10, windowSeconds: 15 * 60, failClosed: true },
   portalLinkPerEmail: { limit: 3, windowSeconds: 60 * 60, failClosed: true },
+  // Sellbird sync (/api/sync/sellbird): the script runs a few times a day.
+  syncPerIp: { limit: 30, windowSeconds: 60, failClosed: true },
+  syncPerToken: { limit: 20, windowSeconds: 60 * 60, failClosed: true },
 } as const satisfies Record<string, RateLimitRule>;

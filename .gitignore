@@ -41,3 +41,6 @@ reports/
 
 # Next.js-generated agent instructions
 AGENTS.md
+
+# python
+__pycache__/
