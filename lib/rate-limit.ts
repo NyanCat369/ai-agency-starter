@@ -10,7 +10,9 @@
 // Vercel previews always use the in-memory counter (lib/deployment-guard.ts),
 // so they never write to a Redis database that production may share.
 // If Redis is unreachable the request is allowed and the error is logged:
-// losing a genuine lead is worse than briefly losing the limit.
+// losing a genuine lead is worse than briefly losing the limit. Rules marked
+// failClosed (the login limits) block instead, so an outage can't be used to
+// brute-force dashboard passwords.
 //
 // Identifiers (emails, IPs) are SHA-256 hashed before being used as keys, so
 // no personal data is stored in Redis.
@@ -23,6 +25,8 @@ export interface RateLimitRule {
   limit: number;
   /** Window length in seconds. */
   windowSeconds: number;
+  /** Block instead of allow when the store fails (used for login). Default: fail open. */
+  failClosed?: boolean;
 }
 
 export interface RateLimitResult {
@@ -133,7 +137,8 @@ export function hashIdentifier(value: string): string {
 
 /**
  * Records a hit for `identifier` under `name` and reports whether it is within `rule`.
- * Never throws: store failures are logged and the request is allowed.
+ * Never throws: store failures are logged and the request is allowed, or
+ * blocked if the rule is failClosed.
  */
 export async function rateLimit(
   name: string,
@@ -146,6 +151,10 @@ export async function rateLimit(
     const { count, ttlSeconds } = await store.hit(key, rule.windowSeconds);
     return { ok: count <= rule.limit, count, retryAfterSeconds: ttlSeconds };
   } catch (err) {
+    if (rule.failClosed) {
+      console.error(`rate limit check failed for ${name}; blocking request`, err);
+      return { ok: false, count: 0, retryAfterSeconds: rule.windowSeconds };
+    }
     console.error(`rate limit check failed for ${name}; allowing request`, err);
     return { ok: true, count: 0, retryAfterSeconds: 0 };
   }
@@ -166,14 +175,22 @@ export async function rateLimitAll(
   return { ok: false, count: 0, retryAfterSeconds: Math.max(...blocked.map((r) => r.retryAfterSeconds)) };
 }
 
+const firstEntry = (value: string | null) => value?.split(",")[0]?.trim() || undefined;
+
 /**
- * Best-effort client IP from proxy headers. On Vercel, x-forwarded-for is set
- * by the platform; elsewhere it can be spoofed, so the limits also key on
- * email where one exists.
+ * Best-effort client IP from proxy headers. On Vercel, only the platform's
+ * own x-vercel-forwarded-for and x-real-ip are used; x-forwarded-for is read
+ * only off Vercel, where it can be spoofed, so the limits also key on email
+ * where one exists.
  */
-export function clientIpFromHeaders(headers: { get(name: string): string | null }): string {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || headers.get("x-real-ip")?.trim() || "unknown";
+export function clientIpFromHeaders(
+  headers: { get(name: string): string | null },
+  onVercel: boolean = Boolean(process.env.VERCEL?.trim()),
+): string {
+  const ip = onVercel
+    ? firstEntry(headers.get("x-vercel-forwarded-for")) ?? firstEntry(headers.get("x-real-ip"))
+    : firstEntry(headers.get("x-forwarded-for")) ?? firstEntry(headers.get("x-real-ip"));
+  return ip ?? "unknown";
 }
 
 /** Limits used by the app, in one place so they are easy to tune. */
@@ -181,6 +198,12 @@ export const RATE_LIMITS = {
   leadFormPerIp: { limit: 5, windowSeconds: 10 * 60 },
   leadFormPerEmail: { limit: 3, windowSeconds: 60 * 60 },
   webhookPerIp: { limit: 60, windowSeconds: 60 },
-  loginPerIp: { limit: 10, windowSeconds: 15 * 60 },
-  loginPerEmail: { limit: 5, windowSeconds: 15 * 60 },
+  loginPerIp: { limit: 10, windowSeconds: 15 * 60, failClosed: true },
+  loginPerEmail: { limit: 5, windowSeconds: 15 * 60, failClosed: true },
+  // Portal magic links: per address it also caps how many emails one inbox can be sent.
+  portalLinkPerIp: { limit: 10, windowSeconds: 15 * 60, failClosed: true },
+  portalLinkPerEmail: { limit: 3, windowSeconds: 60 * 60, failClosed: true },
+  // Sellbird sync (/api/sync/sellbird): the script runs a few times a day.
+  syncPerIp: { limit: 30, windowSeconds: 60, failClosed: true },
+  syncPerToken: { limit: 20, windowSeconds: 60 * 60, failClosed: true },
 } as const satisfies Record<string, RateLimitRule>;

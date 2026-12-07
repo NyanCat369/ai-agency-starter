@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { leadIngestionBlocked, PREVIEW_INTAKE_ERROR } from "@/lib/deployment-guard";
 import { ingestLead, LeadPayloadSchema } from "@/lib/lead-intake";
+import { leadWebhookEnabled } from "@/lib/lead-webhook";
 import { clientIpFromHeaders, rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { parseIncomingBody } from "@/lib/tally";
 
@@ -21,6 +22,9 @@ function isAuthorized(req: NextRequest): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  // Off unless ENABLE_LEAD_WEBHOOK=true: the route behaves as if it didn't exist.
+  if (!leadWebhookEnabled()) return new NextResponse(null, { status: 404 });
+
   // Before anything else, including the rate limiter (which writes to Redis).
   if (leadIngestionBlocked()) {
     return NextResponse.json({ error: PREVIEW_INTAKE_ERROR }, { status: 503 });

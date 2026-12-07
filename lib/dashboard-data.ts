@@ -1,3 +1,4 @@
+import "server-only";
 // Server-only: uses the service-role client. Import only from server components.
 // Every loader re-checks the dashboard session first, so service-role reads
 // never happen for an unauthenticated request, whatever calls them.

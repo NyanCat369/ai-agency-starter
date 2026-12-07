@@ -16,6 +16,7 @@ const PRODUCTION_LIKE_ENV: Record<string, string> = {
   UPSTASH_REDIS_REST_TOKEN: "test-only-not-a-real-token",
   WEBHOOK_SECRET: "test-webhook-secret",
   NEXT_PUBLIC_ENABLE_LEAD_FORM: "true",
+  ENABLE_LEAD_WEBHOOK: "true",
 };
 
 const DEPLOYMENT_VARS = ["VERCEL", "VERCEL_ENV", "NEXT_PUBLIC_VERCEL_ENV"];

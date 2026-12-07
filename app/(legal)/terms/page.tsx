@@ -27,8 +27,7 @@ export default function TermsPage() {
 
       <h2 id="fees">4. Fees and payment</h2>
       <p>
-        Fees are those shown at checkout or in your proposal: a one-off setup fee and a monthly fee, billed through
-        Stripe. Prices <Missing>include / exclude</Missing> VAT. <Missing>VAT treatment for UK and EU business clients</Missing>
+        Fees are those set out in your proposal: a one-off setup fee and a monthly fee, invoiced by us. Prices <Missing>include / exclude</Missing> VAT. <Missing>VAT treatment for UK and EU business clients</Missing>
       </p>
       <p>
         Late payment: <Missing>terms</Missing>
@@ -37,8 +36,8 @@ export default function TermsPage() {
       <h2 id="term">5. Term and cancellation</h2>
       <p>
         <Missing>
-          minimum term and notice period. Note: the website currently says &ldquo;Cancel anytime&rdquo; and &ldquo;no
-          lock-in&rdquo;; these terms must match whatever you decide
+          minimum term and notice period. Note: the website now describes a 3-month initial term, then rolling
+          monthly; these terms must match
         </Missing>
       </p>
       <p>

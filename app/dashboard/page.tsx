@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   getRecentLeads,
   getUpcomingMeetings,
@@ -9,6 +10,10 @@ import {
 import { getDefaultTimezone, getDisplayLocale, startOfDayInZone } from "@/lib/locale";
 import { requireDashboardUser } from "@/lib/supabase-auth";
 import { signOut } from "@/app/login/actions";
+import { getActiveClients, getClientMeetingsForAdmin, getClientStatsForAdmin, resolveSelectedClient } from "@/lib/admin-portal-data";
+import { parseRange } from "@/lib/portal-data";
+import { PortalView } from "@/app/portal/portal-view";
+import { ClientSwitcher } from "./client-switcher";
 
 // Render per request so Supabase data and "received X ago" stay current.
 export const dynamic = "force-dynamic";
@@ -79,9 +84,68 @@ const timeFmt = new Intl.DateTimeFormat(displayLocale, {
   timeZoneName: "short",
 });
 
-export default async function DashboardPage() {
+export default async function DashboardPage(props: { searchParams: Promise<{ client?: string | string[]; range?: string | string[] }> }) {
   // Server-side check in addition to the proxy: no data loads without it.
   const user = await requireDashboardUser();
+  const searchParams = await props.searchParams;
+  const clients = await getActiveClients();
+  // ?client= is honoured only if it names an active client from this list.
+  const selected = resolveSelectedClient(searchParams.client, clients);
+
+  const header = (
+    <header className="border-b border-white/5 bg-zinc-950/80 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="flex items-center gap-3">
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-teal-400 text-sm font-bold">
+            AI
+          </div>
+          <div>
+            <h1 className="text-sm font-semibold">Lead Intake Agent</h1>
+            <p className="text-xs text-zinc-500">Qualification &amp; booking overview</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+          <ClientSwitcher clients={clients} selected={selected?.slug ?? null} />
+          <Link href="/dashboard/clients" className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 ring-1 ring-inset ring-white/10 transition-colors hover:bg-white/5 hover:text-white">
+            Clients
+          </Link>
+          <span className="hidden sm:inline">{user.email}</span>
+          <form action={signOut}>
+            <button
+              type="submit"
+              className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 ring-1 ring-inset ring-white/10 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
+      </div>
+    </header>
+  );
+
+  if (selected) {
+    // The client's portal, exactly as they see it, read with the service-role
+    // client filtered by the id from the validated list above.
+    const range = parseRange(searchParams.range);
+    const [stats, clientMeetings] = await Promise.all([getClientStatsForAdmin(selected.id, range), getClientMeetingsForAdmin(selected.id)]);
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100">
+        {header}
+        <main className="px-4 py-8 sm:px-6">
+          <PortalView
+            mode="admin"
+            clientName={selected.name}
+            range={range}
+            stats={stats}
+            meetings={clientMeetings}
+            now={new Date()}
+            rangeHref={(value) => `/dashboard?client=${selected.slug}&range=${value}`}
+          />
+        </main>
+      </div>
+    );
+  }
+
   const [leads, meetings] = await Promise.all([getRecentLeads(), getUpcomingMeetings()]);
 
   const startOfToday = startOfDayInZone(new Date(), displayTimezone);
@@ -104,30 +168,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-white/5 bg-zinc-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-teal-400 text-sm font-bold">
-              AI
-            </div>
-            <div>
-              <h1 className="text-sm font-semibold">Lead Intake Agent</h1>
-              <p className="text-xs text-zinc-500">Qualification &amp; booking overview</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 text-xs text-zinc-400">
-            <span className="hidden sm:inline">{user.email}</span>
-            <form action={signOut}>
-              <button
-                type="submit"
-                className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 ring-1 ring-inset ring-white/10 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-              >
-                Sign out
-              </button>
-            </form>
-          </div>
-        </div>
-      </header>
+      {header}
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">

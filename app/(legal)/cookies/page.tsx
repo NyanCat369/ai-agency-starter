@@ -1,8 +1,8 @@
-import { LegalDocument, Missing, legalMetadata } from "@/components/legal";
+import { LegalDocument, legalMetadata } from "@/components/legal";
 
 export const metadata = legalMetadata("Cookie Policy", "How the JKM Growth website uses cookies.");
 
-// Reflects the code as of October 2026: the public site sets no cookies and
+// Reflects the code as of December 2026: the public site sets no cookies and
 // loads no analytics or third-party scripts (fonts are self-hosted). Update
 // this page, and add a consent banner, before adding any non-essential cookies.
 export default function CookiePolicyPage() {
@@ -10,8 +10,8 @@ export default function CookiePolicyPage() {
     <LegalDocument title="Cookie Policy" lastUpdated="">
       <h2 id="summary">1. Summary</h2>
       <p>
-        Our public website does not use analytics, advertising or tracking cookies. Cookies are used only where they
-        are strictly necessary, as described below.
+        Our website does not set any cookies for visitors, and uses no analytics, advertising or tracking. The only
+        cookie below is set when our own staff sign in to our internal dashboard.
       </p>
 
       <h2 id="cookies-we-use">2. Cookies we use</h2>
@@ -36,8 +36,8 @@ export default function CookiePolicyPage() {
 
       <h2 id="third-parties">3. Third-party sites</h2>
       <p>
-        If you choose to pay online, you are taken to Stripe&apos;s checkout pages, where Stripe sets its own cookies
-        under its own policy. Our hosted forms, where used, are provided by Tally under its own policy.
+        If you book a call, you are taken to our booking page on Cal.com, which sets its own cookies under its own
+        policy.
       </p>
 
       <h2 id="consent">4. Your choices</h2>
@@ -48,7 +48,7 @@ export default function CookiePolicyPage() {
 
       <h2 id="contact">5. Contact</h2>
       <p>
-        <Missing>privacy contact email</Missing>
+        Questions about cookies: <a href="mailto:boris@jkmgrowth.com">boris@jkmgrowth.com</a>
       </p>
     </LegalDocument>
   );

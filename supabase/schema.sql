@@ -26,7 +26,9 @@ exception when duplicate_object then null; end $$;
 -- Shared trigger: keep updated_at current
 -- ---------------------------------------------------------------------------
 create or replace function set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql
+set search_path = ''
+as $$
 begin
   new.updated_at = now();
   return new;
