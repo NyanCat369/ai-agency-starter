@@ -35,6 +35,16 @@ Leak test for staging: `supabase/tests/002_internal_client_leak_test.sql`.
 
 Leak test for staging: `supabase/tests/003_hq_tables_leak_test.sql`. **Run order on staging and production:** 001 (if not yet), 002, 003, then the three leak tests on staging.
 
+## Billing and money (step 5)
+
+- **Billing** per client on `/dashboard/clients` (open a client → Billing). Writes `hq_client_accounts` through `saveClientAccount` (`lib/hq-actions.ts`): admin check first, zod validation, and JKM's internal client is refused before anything is written. An empty minimum term end defaults to start + 3 months.
+- **Exchange rates** on `/dashboard/settings`: EUR per USD and EUR per GBP (`saveFxRates`); EUR is fixed at 1. Amber after 35 days.
+- **Money maths** in `lib/hq-money.ts` (pure, unit-tested): integer cents, rates as integer millionths, BigInt multiply and one half-up rounding per currency total. A missing rate gives "rate missing", never 0.
+  - **MRR**: monthly fees of `active` and `notice` accounts.
+  - **Setup fees this month**: paid (by paid date) and due (unpaid, by due date) in the current Ljubljana month.
+  - **Expected next month**: monthly fees of `onboarding`, `active` and `notice` accounts whose `ends_on` is empty or after the 1st of next month (an account ending exactly on the 1st is not counted), plus unpaid setup fees due next month on accounts that haven't ended. No proration; prospects are never counted.
+- **Today page**: Clients (active clients = `active` + `notice`; minimum term end amber within 30 days) and Money (MRR ≈ €, setup fees paid / due, expected next month, rates updated).
+
 ## Routes (step 2)
 
 All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Every page and the layout call `requireDashboardUser()` first (`tests/dashboard-shell.test.ts`).
@@ -42,9 +52,9 @@ All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Ev
 | Route | Content |
 |---|---|
 | `/dashboard` | Today: Needs you (step 8), Outreach (step 3, `?range=7` or `30`), then placeholders. `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
-| `/dashboard/clients` | Client management (members, sync tokens) |
+| `/dashboard/clients` | Client management (members, sync tokens, billing) |
 | `/dashboard/clients/[slug]` | Portal preview. Only non-internal, active clients; `jkm` and unknown slugs are a 404. |
-| `/dashboard/settings` | JKM sync token (status, create/rotate, shown once). Exchange rates in step 5. |
+| `/dashboard/settings` | JKM sync token (status, create/rotate, shown once) and exchange rates. |
 | `/dashboard/pipeline`, `/tasks`, `/checklist` | Coming soon |
 | `/dashboard/archive` | The old Tally leads view, unchanged |
 

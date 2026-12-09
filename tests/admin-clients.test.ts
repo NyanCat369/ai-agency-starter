@@ -142,8 +142,10 @@ test("the Server Actions use requireDashboardUser and the service-role client, n
   assert.match(source, /^"use server";/);
   assert.match(source, /const ADMIN: AdminDeps = \{ requireAdmin: requireDashboardUser, db: getSupabaseAdmin \};/);
   const exported = [...source.matchAll(/export async function (\w+)\(/g)].map((m) => m[1]);
-  assert.deepEqual(exported, ["createClientAction", "setClientActiveAction", "addMemberAction", "removeMemberAction", "rotateSyncTokenAction"]);
+  assert.deepEqual(exported, ["createClientAction", "setClientActiveAction", "addMemberAction", "removeMemberAction", "rotateSyncTokenAction", "saveClientAccountAction"]);
   assert.equal((source.match(/\(ADMIN, form\)/g) ?? []).length, 5);
+  assert.match(source, /const HQ: HqActionDeps = \{ requireAdmin: requireDashboardUser, db: getSupabaseAdmin \};/);
+  assert.equal((source.match(/\(HQ, form\)/g) ?? []).length, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -618,6 +620,10 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
       ["rotateInternalSyncTokenAction", settings.rotateInternalSyncTokenAction()],
       ["getOutreachStats", hq.getOutreachStats(30)],
       ["getInternalSyncStatus", hq.getInternalSyncStatus()],
+      ["saveFxRatesAction", settings.saveFxRatesAction({ status: "idle" }, form({ usd: "0.92", gbp: "1.17" }))],
+      ["saveClientAccountAction", actions.saveClientAccountAction({ status: "idle" }, form({ clientId: CLIENT_A, monthlyFee: "1", currency: "EUR", status: "active" }))],
+      ["getFxRates", hq.getFxRates()],
+      ["getBillingOverview", hq.getBillingOverview()],
       ["getActiveClients", loaders.getActiveClients()],
       ["getClientsForAdmin", loaders.getClientsForAdmin()],
       ["getClientStatsForAdmin", loaders.getClientStatsForAdmin(CLIENT_A, 30)],

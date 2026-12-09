@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { getInternalSyncStatus } from "@/lib/hq-data";
+import { getFxRates, getInternalSyncStatus } from "@/lib/hq-data";
+import { FX_STALE_DAYS, formatTimestampDay, ratesFreshness } from "@/lib/hq-money";
 import { relativeTime } from "@/lib/portal-data";
 import { requireDashboardUser } from "@/lib/supabase-auth";
-import { RotateInternalTokenForm } from "./forms";
+import { FxRatesForm, RotateInternalTokenForm } from "./forms";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default async function SettingsPage() {
   // Server-side check in addition to the proxy: no data loads without it.
   await requireDashboardUser();
-  const status = await getInternalSyncStatus();
+  const [status, fx] = await Promise.all([getInternalSyncStatus(), getFxRates()]);
   const now = new Date();
   const when = (iso: string | null, empty: string) =>
     iso ? (
@@ -60,9 +61,30 @@ export default async function SettingsPage() {
         <h2 id="fx" className="text-sm font-medium text-zinc-200">
           Exchange rates
         </h2>
-        <p className="mt-1 text-sm text-zinc-400">
-          Coming in step <span className="tabular-nums">5</span>.
+        <p className="mt-1 text-xs text-zinc-500">
+          Used to show MRR and expected income in EUR. EUR is fixed at 1. Update them by hand about once a month.
         </p>
+        <ul className="mt-3 space-y-1 text-sm">
+          {fx.editable.map((r) => {
+            const freshness = ratesFreshness(r.updatedAt, now);
+            return (
+              <li key={r.currency} className={freshness === "fresh" ? "text-zinc-400" : "text-amber-300"}>
+                <span className="tabular-nums">{r.currency}</span>:{" "}
+                {r.updatedAt ? (
+                  <>
+                    updated <time dateTime={r.updatedAt}>{formatTimestampDay(r.updatedAt)}</time>
+                    {freshness === "stale" && <>, more than {FX_STALE_DAYS} days ago</>}
+                  </>
+                ) : (
+                  "not set yet"
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-4">
+          <FxRatesForm usd={fx.editable[0].eurPerUnit} gbp={fx.editable[1].eurPerUnit} />
+        </div>
       </section>
     </main>
   );
