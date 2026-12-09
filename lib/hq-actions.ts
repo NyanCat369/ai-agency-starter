@@ -10,7 +10,8 @@ import "server-only";
 
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseHqDate } from "@/lib/hq-format";
+import { ljubljanaToUtc, parseHqDate, parseHqTime } from "@/lib/hq-format";
+import { SOURCES, STAGE_LABELS, STAGES } from "@/lib/hq-pipeline";
 import { ACCOUNT_STATUSES, addMonths, CURRENCIES, DEFAULT_MIN_TERM_MONTHS } from "@/lib/hq-money";
 
 export type HqActionState =
@@ -217,19 +218,29 @@ const AddTaskInput = z
   .refine((t) => !(t.clientId && t.prospectId), { message: "Link the task to a client or a prospect, not both." });
 
 /**
+ * Null if `clientId` is an existing paying (non-internal) client; otherwise the
+ * message to show. Used for every link from HQ data to a client.
+ */
+async function payingClientError(db: Pick<SupabaseClient, "from">, clientId: string, internalMessage: string, failedMessage: string): Promise<string | null> {
+  const { data, error } = await db.from("clients").select("id, internal").eq("id", clientId).maybeSingle();
+  if (error) {
+    logError("hq: client link lookup failed", error);
+    return failedMessage;
+  }
+  const row = data as { internal?: unknown } | null;
+  if (!row) return "That client no longer exists.";
+  if (row.internal !== false) return internalMessage;
+  return null;
+}
+
+/**
  * Checks a task's link: a client must exist and not be JKM's internal client;
  * a prospect must exist. Returns an error message, or null if the link is fine.
  */
 async function checkTaskLink(db: Pick<SupabaseClient, "from">, clientId: string | null, prospectId: string | null): Promise<string | null> {
   if (clientId) {
-    const { data, error } = await db.from("clients").select("id, internal").eq("id", clientId).maybeSingle();
-    if (error) {
-      logError("hq: task client lookup failed", error);
-      return "Couldn't save the task. Please try again.";
-    }
-    const row = data as { internal?: unknown } | null;
-    if (!row) return "That client no longer exists.";
-    if (row.internal !== false) return "A task can't be linked to JKM's internal client.";
+    const clientError = await payingClientError(db, clientId, "A task can't be linked to JKM's internal client.", "Couldn't save the task. Please try again.");
+    if (clientError) return clientError;
   }
   if (prospectId) {
     const { data, error } = await db.from("hq_prospects").select("id").eq("id", prospectId).maybeSingle();
@@ -364,6 +375,283 @@ export async function saveChecklistItem(deps: HqActionDeps, form: FormData): Pro
   }
   if (!data || data.length === 0) return fail("That checklist item no longer exists.", values);
   return ok("Saved.");
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline (hq_prospects)
+// ---------------------------------------------------------------------------
+
+const OptionalMoney = z.union([z.literal("").transform(() => null), Money]);
+
+/** An optional email: "" becomes null; otherwise a valid address, lower-cased. */
+const OptionalEmail = z
+  .string()
+  .trim()
+  .max(320)
+  .transform((s, ctx) => {
+    if (!s) return null;
+    if (!z.email().safeParse(s).success) {
+      ctx.addIssue({ code: "custom", message: "email" });
+      return z.NEVER;
+    }
+    return s.toLowerCase();
+  });
+
+export const PROSPECT_FIELDS = [
+  "id",
+  "company",
+  "contactName",
+  "email",
+  "source",
+  "stage",
+  "callDate",
+  "callTime",
+  "nextAction",
+  "nextActionOn",
+  "monthlyValue",
+  "setupValue",
+  "currency",
+  "notes",
+  "lostReason",
+  "clientId",
+] as const;
+
+const ProspectInput = z
+  .object({
+    id: OptionalId,
+    company: z.string().trim().min(1).max(200),
+    contactName: z.string().trim().max(200),
+    email: OptionalEmail,
+    source: z.enum(SOURCES),
+    stage: z.enum(STAGES),
+    callDate: z.string().trim(),
+    callTime: z.string().trim(),
+    nextAction: z.string().trim().max(500),
+    nextActionOn: OptionalDate,
+    monthlyValue: OptionalMoney,
+    setupValue: OptionalMoney,
+    currency: z.enum(CURRENCIES),
+    notes: z.string().trim().max(4000),
+    lostReason: z.string().trim().max(500),
+    clientId: OptionalId,
+  })
+  .transform((p, ctx) => {
+    const callAt = callInstant(p.callDate, p.callTime, ctx);
+    if (p.stage === "lost" && !p.lostReason) ctx.addIssue({ code: "custom", message: "Give a reason when a prospect is lost.", path: [] });
+    if (callAt === undefined || (p.stage === "lost" && !p.lostReason)) return z.NEVER;
+    return {
+      ...p,
+      callAt,
+      // A lost reason only belongs to a lost prospect; a client link only to a won one.
+      lostReason: p.stage === "lost" ? p.lostReason : "",
+      clientId: p.stage === "won" ? p.clientId : null,
+    };
+  });
+
+/**
+ * The call's instant from a Ljubljana date (dd.mm.yyyy) and 24-hour time.
+ * Both empty: null. Problems are added to `ctx` and give undefined.
+ */
+function callInstant(callDate: string, callTime: string, ctx: z.RefinementCtx): string | null | undefined {
+  if (!callDate && !callTime) return null;
+  if (!callDate || !callTime) {
+    ctx.addIssue({ code: "custom", message: "Enter both the call date and the time (24-hour, e.g. 14:30), or neither.", path: [] });
+    return undefined;
+  }
+  const day = parseHqDate(callDate);
+  if (!day) {
+    ctx.addIssue({ code: "custom", message: "date", path: ["callDate"] });
+    return undefined;
+  }
+  if (!parseHqTime(callTime)) {
+    ctx.addIssue({ code: "custom", message: "time", path: ["callTime"] });
+    return undefined;
+  }
+  const instant = ljubljanaToUtc(day, callTime);
+  if (!instant) {
+    ctx.addIssue({ code: "custom", message: "That time doesn't exist in Ljubljana: the clocks go forward an hour that night.", path: [] });
+    return undefined;
+  }
+  return instant;
+}
+
+const PROSPECT_LABELS: Record<string, string> = {
+  id: "Invalid request.",
+  company: "Enter the company (1–200 characters).",
+  contactName: "Keep the contact name to 200 characters.",
+  email: "Enter a valid email address, or leave it empty.",
+  source: "Choose a source.",
+  stage: "Choose a stage.",
+  callDate: "Enter the call date as day.month.year, e.g. 09.12.2026.",
+  callTime: "Enter the call time as 24-hour HH:MM, e.g. 14:30.",
+  nextAction: "Keep the next action to 500 characters.",
+  nextActionOn: "Enter the next action date as day.month.year, e.g. 09.12.2026.",
+  monthlyValue: "Enter the monthly value as a number, e.g. 1500 or 1500.00.",
+  setupValue: "Enter the setup value as a number, e.g. 500 or 500.00.",
+  currency: "Choose a currency.",
+  notes: "Keep the notes to 4000 characters.",
+  lostReason: "Keep the lost reason to 500 characters.",
+  clientId: "Choose a client from the list.",
+};
+
+function prospectError(issues: z.core.$ZodIssue[]): string {
+  const general = issues.find((i) => i.code === "custom" && i.path.length === 0);
+  if (general) return general.message;
+  return PROSPECT_LABELS[String(issues[0]?.path[0] ?? "")] ?? "Invalid request.";
+}
+
+/** Creates a prospect (no id) or updates one. A won prospect may link to a paying client. */
+export async function saveProspect(deps: HqActionDeps, form: FormData): Promise<HqActionState> {
+  await deps.requireAdmin();
+  const values = strings(form, PROSPECT_FIELDS);
+  const parsed = ProspectInput.safeParse(values);
+  if (!parsed.success) return fail(prospectError(parsed.error.issues), values);
+  const p = parsed.data;
+  const db = deps.db();
+
+  if (p.clientId) {
+    const clientError = await payingClientError(db, p.clientId, "A prospect can't become JKM's internal client.", "Couldn't save the prospect. Please try again.");
+    if (clientError) return fail(clientError, values);
+  }
+
+  const row = {
+    company: p.company,
+    contact_name: p.contactName,
+    email: p.email,
+    source: p.source,
+    stage: p.stage,
+    call_at: p.callAt,
+    next_action: p.nextAction,
+    next_action_on: p.nextActionOn,
+    monthly_value: p.monthlyValue,
+    setup_value: p.setupValue,
+    currency: p.currency,
+    notes: p.notes,
+    lost_reason: p.lostReason,
+    client_id: p.clientId,
+  };
+
+  if (!p.id) {
+    const { error } = await db.from("hq_prospects").insert(row);
+    if (error) {
+      logError("hq: prospect insert failed", error);
+      return fail("Couldn't save the prospect. Please try again.", values);
+    }
+    return ok("Prospect added.");
+  }
+
+  const { data, error } = await db.from("hq_prospects").update(row).eq("id", p.id).select("id");
+  if (error) {
+    logError("hq: prospect update failed", error);
+    return fail("Couldn't save the prospect. Please try again.", values);
+  }
+  if (!data || data.length === 0) return fail("That prospect no longer exists.", values);
+  return ok("Prospect saved.");
+}
+
+const STAGE_FIELDS = ["id", "stage", "lostReason", "clientId"] as const;
+const StageInput = z
+  .object({ id: TaskId, stage: z.enum(STAGES), lostReason: z.string().trim().max(500), clientId: OptionalId })
+  .refine((s) => s.stage !== "lost" || s.lostReason.length > 0, { message: "Give a reason when a prospect is lost." })
+  .transform((s) => ({ ...s, lostReason: s.stage === "lost" ? s.lostReason : "", clientId: s.stage === "won" ? s.clientId : null }));
+
+/** The quick stage change on each row (also "Mark call held"). Never runs on its own. */
+export async function setProspectStage(deps: HqActionDeps, form: FormData): Promise<HqActionState> {
+  await deps.requireAdmin();
+  const values = strings(form, STAGE_FIELDS);
+  const parsed = StageInput.safeParse(values);
+  if (!parsed.success) {
+    const general = parsed.error.issues.find((i) => i.code === "custom" && i.path.length === 0);
+    return fail(general?.message ?? "Invalid request.", values);
+  }
+  const s = parsed.data;
+  const db = deps.db();
+  if (s.clientId) {
+    const clientError = await payingClientError(db, s.clientId, "A prospect can't become JKM's internal client.", "Couldn't change the stage. Please try again.");
+    if (clientError) return fail(clientError, values);
+  }
+  const { data, error } = await db
+    .from("hq_prospects")
+    .update({ stage: s.stage, lost_reason: s.lostReason, client_id: s.clientId })
+    .eq("id", s.id)
+    .select("id");
+  if (error) {
+    logError("hq: prospect stage update failed", error);
+    return fail("Couldn't change the stage. Please try again.", values);
+  }
+  if (!data || data.length === 0) return fail("That prospect no longer exists.", values);
+  return ok(`Moved to ${STAGE_LABELS[s.stage].toLowerCase()}.`);
+}
+
+const FromMeetingInput = z.object({ meetingId: z.uuid() });
+
+/**
+ * "Add to pipeline" for a synced JKM call: creates a call_booked prospect from
+ * the meeting's own company, contact and time, linked by meeting_id. Only JKM's
+ * internal client's meetings are accepted (checked here before the database
+ * trigger would refuse it); nothing about the meeting is taken from the form.
+ */
+export async function addProspectFromMeeting(deps: HqActionDeps, form: FormData): Promise<HqActionState> {
+  await deps.requireAdmin();
+  const parsed = FromMeetingInput.safeParse(strings(form, ["meetingId"]));
+  if (!parsed.success) return fail("Invalid request.");
+  const meetingId = parsed.data.meetingId;
+  const db = deps.db();
+
+  const meeting = await db.from("client_meetings").select("id, client_id, company, contact_name, meeting_at").eq("id", meetingId).maybeSingle();
+  if (meeting.error) {
+    logError("hq: meeting lookup failed", meeting.error);
+    return fail("Couldn't add the call. Please try again.");
+  }
+  const m = meeting.data as { client_id?: unknown; company?: unknown; contact_name?: unknown; meeting_at?: unknown } | null;
+  if (!m) return fail("That call is no longer in the sync.");
+
+  const owner = await db.from("clients").select("id, internal").eq("id", String(m.client_id)).maybeSingle();
+  if (owner.error) {
+    logError("hq: meeting client lookup failed", owner.error);
+    return fail("Couldn't add the call. Please try again.");
+  }
+  if ((owner.data as { internal?: unknown } | null)?.internal !== true) return fail("Only JKM's own synced calls can be added to the pipeline.");
+
+  const linked = await db.from("hq_prospects").select("id").eq("meeting_id", meetingId).maybeSingle();
+  if (linked.error) {
+    logError("hq: meeting link lookup failed", linked.error);
+    return fail("Couldn't add the call. Please try again.");
+  }
+  if (linked.data) return fail("That call is already in the pipeline.");
+
+  const company = (typeof m.company === "string" ? m.company.trim() : "").slice(0, 200) || "Unknown company";
+  const { error } = await db.from("hq_prospects").insert({
+    company,
+    contact_name: (typeof m.contact_name === "string" ? m.contact_name.trim() : "").slice(0, 200),
+    call_at: typeof m.meeting_at === "string" ? m.meeting_at : null,
+    stage: "call_booked",
+    source: "outreach",
+    currency: "USD",
+    meeting_id: meetingId,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === "23505") return fail("That call is already in the pipeline.");
+    logError("hq: prospect from meeting insert failed", error);
+    return fail("Couldn't add the call. Please try again.");
+  }
+  return ok(`Added ${company} to the pipeline.`);
+}
+
+const DeleteProspectInput = z.object({ id: z.uuid() });
+
+/** Deletes a prospect. Its tasks stay; the database sets their prospect_id to null. */
+export async function deleteProspect(deps: HqActionDeps, form: FormData): Promise<HqActionState> {
+  await deps.requireAdmin();
+  const parsed = DeleteProspectInput.safeParse(strings(form, ["id"]));
+  if (!parsed.success) return fail("Invalid request.");
+  const { data, error } = await deps.db().from("hq_prospects").delete().eq("id", parsed.data.id).select("id");
+  if (error) {
+    logError("hq: prospect delete failed", error);
+    return fail("Couldn't delete the prospect. Please try again.");
+  }
+  if (!data || data.length === 0) return fail("That prospect no longer exists.");
+  return ok("Prospect deleted.");
 }
 
 const LABELS: Record<string, string> = {

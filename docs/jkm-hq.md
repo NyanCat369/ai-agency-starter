@@ -67,19 +67,33 @@ HQ date **inputs** are text fields (`dd.mm.yyyy`), not the browser's date picker
 - **Today**: Tasks (primary: overdue; the next 7 open tasks) and Checklist (primary: N / 8 done; the open items; one line "Business setup complete" when all are done).
 - "Today" and "overdue" use the Ljubljana date (`hqToday`).
 
+## Pipeline (step 7)
+
+`/dashboard/pipeline` (`hq_prospects`; operations `saveProspect`, `setProspectStage`, `addProspectFromMeeting`, `deleteProspect` in `lib/hq-actions.ts`, pure helpers in `lib/hq-pipeline.ts`):
+
+- **Add / edit**: company (required), contact, email (optional, validated, lower-cased), source, stage, call date + time, next action and date, monthly and setup value, currency (default USD), notes; lost reason required only for `lost` (cleared otherwise). A `won` prospect can link to a paying client (never JKM's internal client); the form points to Clients to create one first.
+- **Call times** are typed as `dd.mm.yyyy` + `HH:MM` (24-hour) in **Ljubljana time** and stored as a UTC timestamp (`ljubljanaToUtc`). On the spring-forward night a time like 02:30 doesn't exist and is refused; on the fall-back night 02:30 happens twice and the first (summer-time) one is used.
+- **Order**: replied, call booked, call held, proposal sent (each by next action date, then call time), then Won and Lost from the last 90 days, collapsed.
+- **Quick stage change** per row; moving to won asks for the client (optional), moving to lost asks for a reason.
+- **Synced JKM calls not in pipeline**: JKM's own `client_meetings` (internal client only, always filtered by its id) from the last 30 days plus upcoming, that no prospect links to (old won/lost prospects included). "Add to pipeline" creates a `call_booked` prospect from the meeting's own company, contact and time and links `meeting_id`; a paying client's meeting is refused by the app before the database trigger would.
+- **"Mark call held?"**: shown when the linked meeting's synced status is `held` but the prospect is still `call_booked`. One click; never automatic.
+- **Delete** (with confirm): tasks linked to the prospect stay (`prospect_id` set null by the database).
+- **Today → Pipeline**: open pipeline per month ≈ € (monthly values of replied … proposal sent, converted with the FX rates; "rate missing" if needed), counts per stage, and the next 5 actions by date (overdue red).
+- **Tasks**: the prospect picker lists open prospects only.
+
 ## Routes (step 2)
 
 All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Every page and the layout call `requireDashboardUser()` first (`tests/dashboard-shell.test.ts`).
 
 | Route | Content |
 |---|---|
-| `/dashboard` | Today: Needs you (step 8), Outreach (step 3, `?range=7` or `30`), then placeholders. `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
+| `/dashboard` | Today: Needs you (step 8), Outreach (`?range=7` or `30`), Pipeline, Clients, Money, Tasks, Checklist. `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
 | `/dashboard/clients` | Client management (members, sync tokens, billing) |
 | `/dashboard/clients/[slug]` | Portal preview. Only non-internal, active clients; `jkm` and unknown slugs are a 404. |
 | `/dashboard/settings` | JKM sync token (status, create/rotate, shown once) and exchange rates. |
 | `/dashboard/tasks` | To-do list |
 | `/dashboard/checklist` | Business setup checklist |
-| `/dashboard/pipeline` | Coming soon |
+| `/dashboard/pipeline` | Sales pipeline |
 | `/dashboard/archive` | The old Tally leads view, unchanged |
 
 ## Syncing JKM's own Sellbird (step 3)

@@ -569,7 +569,13 @@ test("loaders: tasks are open or done in the last 30 days, sorted, with non-inte
         error: null,
       };
     if (q.table === "clients") return { data: [{ id: CLIENT, name: "Acme IT" }], error: null };
-    return { data: [{ id: PROSPECT, company: "Beta Ltd" }], error: null };
+    return {
+      data: [
+        { id: PROSPECT, company: "Beta Ltd", stage: "replied" },
+        { id: "lost-prospect", company: "Gamma GmbH", stage: "lost" },
+      ],
+      error: null,
+    };
   });
   const lists = await getTasks(loaderDeps(fake, { now: () => now }).d);
   assert.equal(lists.today, "2026-12-09");
@@ -580,6 +586,7 @@ test("loaders: tasks are open or done in the last 30 days, sorted, with non-inte
   // A link to a client not in the non-internal list shows no name.
   assert.deepEqual(lists.done.map((t) => [t.id, t.linkName]), [["t3", null]]);
   assert.deepEqual(lists.clients, [{ id: CLIENT, name: "Acme IT" }]);
+  // Only open prospects can be picked for new tasks.
   assert.deepEqual(lists.prospects, [{ id: PROSPECT, name: "Beta Ltd" }]);
   assert.deepEqual(fake.queries.find((q) => q.table === "hq_tasks")?.filters, [["or", "done_at.is.null,done_at.gte.2026-11-08T23:30:00.000Z"]]);
   assert.deepEqual(fake.queries.find((q) => q.table === "clients")?.filters, [["internal", false]]);

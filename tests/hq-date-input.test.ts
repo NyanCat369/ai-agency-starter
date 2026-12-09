@@ -76,6 +76,7 @@ const EXAMPLES: Record<string, string[]> = {
   "[a-z0-9\\-]{2,40}": ["acme-it", "test-msp"],
   "\\d{1,6}(\\.\\d{1,6})?": ["0.923456", "1.17", "1"],
   "\\d{1,8}(\\.\\d{1,2})?": ["1500.00", "1500", "0.5"],
+  "[0-9]{1,8}([.][0-9]{1,2})?": ["1500.00", "1500", "0.5"],
 };
 
 test("every pattern attribute under app/dashboard compiles under the v flag and accepts its examples", () => {
@@ -91,4 +92,20 @@ test("every pattern attribute under app/dashboard compiles under the v flag and 
     }
   }
   assert.ok(found.length >= 4, `found only ${found.length} pattern attributes`);
+});
+
+// ---------------------------------------------------------------------------
+// The time field's pattern (24-hour), checked the same way.
+// ---------------------------------------------------------------------------
+function runtimeTimePattern(): string {
+  const literal = /export const HQ_TIME_PATTERN = (.+);/.exec(source)?.[1];
+  assert.ok(literal, "HQ_TIME_PATTERN not found in date-input.tsx");
+  return new Function(`return ${literal};`)() as string;
+}
+
+test("the time pattern compiles under the v flag, accepts 24-hour times and rejects AM/PM", () => {
+  const re = browserRegExp(runtimeTimePattern());
+  for (const value of ["9:05", "09:05", "14:30", "00:00", "23:59"]) assert.ok(re.test(value), value);
+  for (const value of ["2:30 PM", "2:30pm", "14.30", "1430", "14:3", ""]) assert.ok(!re.test(value), value);
+  assert.match(source, /pattern=\{HQ_TIME_PATTERN\}/);
 });

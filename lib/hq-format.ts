@@ -111,3 +111,33 @@ export function formatHqDayOfMonth(value: Date | string): string {
   const w = wall(value);
   return w ? String(w.day) : "—";
 }
+
+/** A 24-hour time typed into an HQ form ("9:05", "09:05", "23:59") as "HH:MM"; null otherwise (no AM/PM). */
+export function parseHqTime(input: string): string | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(input.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour <= 23 && minute <= 59 ? `${pad(hour)}:${pad(minute)}` : null;
+}
+
+/**
+ * The instant (ISO, UTC) of a Ljubljana wall-clock date and time.
+ *
+ * Ljubljana is only ever UTC+1 (CET) or UTC+2 (CEST), so the instant is one of
+ * two candidates; the right one is the candidate that reads back as the same
+ * wall-clock time. On the spring-forward day a time like 02:30 doesn't exist
+ * (null). On the fall-back day 02:30 happens twice; the first (CEST) is used.
+ */
+export function ljubljanaToUtc(day: string, time: string): string | null {
+  if (!isCalendarDate(day)) return null;
+  const hhmm = parseHqTime(time);
+  if (!hhmm) return null;
+  const asUtc = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5)));
+  for (const offsetHours of [2, 1]) {
+    const candidate = new Date(asUtc - offsetHours * 3_600_000);
+    const w = wall(candidate)!;
+    if (`${w.year}-${pad(w.month)}-${pad(w.day)}` === day && `${pad(w.hour!)}:${pad(w.minute!)}` === hhmm) return candidate.toISOString();
+  }
+  return null;
+}

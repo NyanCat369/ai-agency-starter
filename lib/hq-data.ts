@@ -13,6 +13,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { INTERNAL_CLIENT_SLUG } from "@/lib/admin-clients";
 import { ACCOUNT_STATUSES, CURRENCIES, type BillingAccount, type Currency, type Rates } from "@/lib/hq-money";
 import { hqToday } from "@/lib/hq-format";
+import {
+  CLOSED_DAYS,
+  isOpenStage,
+  MEETING_STATUSES,
+  OPEN_STAGES,
+  SOURCES,
+  STAGES,
+  unlinkedMeetings,
+  type JkmMeeting,
+  type MeetingStatus,
+  type Prospect,
+  type Stage,
+} from "@/lib/hq-pipeline";
 import { sortDoneTasks, sortOpenTasks, type ChecklistItem, type OpenTask, type TaskItem } from "@/lib/hq-tasks";
 import { loadPortalStats, type PortalRange, type PortalStats } from "@/lib/portal-data";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -193,7 +206,7 @@ export interface TaskLists {
   today: string;
   open: OpenTask[];
   done: TaskItem[];
-  /** Non-internal clients and prospects, for the link pickers. */
+  /** Non-internal clients and open prospects, for the link pickers. */
   clients: LinkOption[];
   prospects: LinkOption[];
 }
@@ -208,16 +221,18 @@ export async function getTasks(deps: HqDeps = HQ): Promise<TaskLists> {
   const [tasks, clients, prospects] = await Promise.all([
     db.from("hq_tasks").select("id, title, due_on, done_at, client_id, prospect_id, created_at").or(`done_at.is.null,done_at.gte.${since}`),
     db.from("clients").select("id, name").eq("internal", false).order("name"),
-    db.from("hq_prospects").select("id, company").order("company"),
+    db.from("hq_prospects").select("id, company, stage").order("company"),
   ]);
   if (tasks.error) throw new Error("tasks lookup failed");
   if (clients.error) throw new Error("client list lookup failed");
   if (prospects.error) throw new Error("prospect list lookup failed");
 
   const clientOptions = ((clients.data ?? []) as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name }));
-  const prospectOptions = ((prospects.data ?? []) as { id: string; company: string }[]).map((p) => ({ id: p.id, name: p.company }));
+  const allProspects = (prospects.data ?? []) as { id: string; company: string; stage: Stage }[];
+  // Every prospect's name is shown on its tasks; only open ones can be picked for new tasks.
+  const prospectOptions = allProspects.filter((p) => isOpenStage(p.stage)).map((p) => ({ id: p.id, name: p.company }));
   const clientName = new Map(clientOptions.map((c) => [c.id, c.name]));
-  const prospectName = new Map(prospectOptions.map((p) => [p.id, p.name]));
+  const prospectName = new Map(allProspects.map((p) => [p.id, p.company]));
 
   const items: TaskItem[] = ((tasks.data ?? []) as Record<string, unknown>[]).map((t) => {
     const clientId = (t.client_id as string | null) ?? null;
@@ -251,4 +266,113 @@ export async function getChecklist(deps: HqDeps = HQ): Promise<ChecklistItem[]> 
     doneOn: asText(r.done_on) || null,
     note: asText(r.note),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline (step 7)
+// ---------------------------------------------------------------------------
+
+/** Synced JKM calls this far back (plus every upcoming one) are offered for the pipeline. */
+export const UNLINKED_MEETING_DAYS = 30;
+
+export interface PipelineData {
+  today: string;
+  /** Open prospects, plus won and lost ones whose stage changed in the last 90 days. */
+  prospects: Prospect[];
+  /** JKM's own synced calls (internal client only) that no prospect links to. */
+  unlinked: JkmMeeting[];
+  /** Paying clients, for "which client did it become". */
+  clients: LinkOption[];
+}
+
+const PROSPECT_COLUMNS =
+  "id, company, contact_name, email, source, stage, stage_changed_at, call_at, next_action, next_action_on, monthly_value, setup_value, currency, lost_reason, meeting_id, client_id, notes, created_at";
+
+const pick = <T extends string>(values: readonly T[], value: unknown, fallback: T): T => values.find((v) => v === value) ?? fallback;
+
+function toMeeting(row: Record<string, unknown>): JkmMeeting {
+  return {
+    id: String(row.id),
+    company: asText(row.company),
+    contactName: asText(row.contact_name),
+    meetingAt: asText(row.meeting_at) || null,
+    status: pick(MEETING_STATUSES, row.status, "booked"),
+  };
+}
+
+/**
+ * The pipeline: prospects, JKM's synced calls not yet in it, and the status of
+ * each linked call (for the "Mark call held?" suggestion). Meetings are read
+ * only for JKM's internal client, always filtered by its id.
+ */
+export async function getPipeline(deps: HqDeps = HQ): Promise<PipelineData> {
+  await deps.requireAdmin();
+  const db = deps.db();
+  const now = (deps.now ?? (() => new Date()))();
+  const closedSince = new Date(now.getTime() - CLOSED_DAYS * 86_400_000).toISOString();
+  const meetingsSince = new Date(now.getTime() - UNLINKED_MEETING_DAYS * 86_400_000).toISOString();
+
+  const [prospects, allLinks, clients, jkmId] = await Promise.all([
+    db.from("hq_prospects").select(PROSPECT_COLUMNS).or(`stage.in.(${OPEN_STAGES.join(",")}),stage_changed_at.gte.${closedSince}`),
+    // Every link, including old won/lost prospects, so a call is never offered twice.
+    db.from("hq_prospects").select("meeting_id").not("meeting_id", "is", null),
+    db.from("clients").select("id, name").eq("internal", false).order("name"),
+    internalClientId(db),
+  ]);
+  if (prospects.error) throw new Error("prospects lookup failed");
+  if (allLinks.error) throw new Error("prospect links lookup failed");
+  if (clients.error) throw new Error("client list lookup failed");
+
+  const rows = (prospects.data ?? []) as Record<string, unknown>[];
+  const linkedIds = ((allLinks.data ?? []) as { meeting_id: string | null }[]).flatMap((r) => (r.meeting_id ? [r.meeting_id] : []));
+  const shownLinks = rows.flatMap((r) => (typeof r.meeting_id === "string" ? [r.meeting_id] : []));
+
+  let recent: JkmMeeting[] = [];
+  const statusOf = new Map<string, MeetingStatus>();
+  if (jkmId) {
+    const [recentMeetings, linkedMeetings] = await Promise.all([
+      db
+        .from("client_meetings")
+        .select("id, company, contact_name, meeting_at, status")
+        .eq("client_id", jkmId)
+        .or(`meeting_at.gte.${meetingsSince},and(meeting_at.is.null,created_at.gte.${meetingsSince})`),
+      shownLinks.length
+        ? db.from("client_meetings").select("id, status").eq("client_id", jkmId).in("id", shownLinks)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (recentMeetings.error) throw new Error("JKM meetings lookup failed");
+    if (linkedMeetings.error) throw new Error("linked meetings lookup failed");
+    recent = ((recentMeetings.data ?? []) as Record<string, unknown>[]).map(toMeeting);
+    for (const m of (linkedMeetings.data ?? []) as Record<string, unknown>[]) statusOf.set(String(m.id), pick(MEETING_STATUSES, m.status, "booked"));
+  }
+
+  return {
+    today: hqToday(now),
+    prospects: rows.map((r) => {
+      const meetingId = typeof r.meeting_id === "string" ? r.meeting_id : null;
+      return {
+        id: String(r.id),
+        company: asText(r.company),
+        contactName: asText(r.contact_name),
+        email: asText(r.email) || null,
+        source: pick(SOURCES, r.source, "other"),
+        stage: pick(STAGES, r.stage, "replied"),
+        stageChangedAt: asText(r.stage_changed_at),
+        callAt: asText(r.call_at) || null,
+        nextAction: asText(r.next_action),
+        nextActionOn: asText(r.next_action_on) || null,
+        monthlyValue: r.monthly_value === null || r.monthly_value === undefined ? null : asText(r.monthly_value),
+        setupValue: r.setup_value === null || r.setup_value === undefined ? null : asText(r.setup_value),
+        currency: pick(CURRENCIES, r.currency, "USD"),
+        lostReason: asText(r.lost_reason),
+        meetingId,
+        clientId: typeof r.client_id === "string" ? r.client_id : null,
+        notes: asText(r.notes),
+        createdAt: asText(r.created_at),
+        meetingStatus: meetingId ? (statusOf.get(meetingId) ?? null) : null,
+      };
+    }),
+    unlinked: unlinkedMeetings(recent, linkedIds),
+    clients: ((clients.data ?? []) as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name })),
+  };
 }

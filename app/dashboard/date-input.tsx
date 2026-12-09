@@ -1,4 +1,4 @@
-import { formatHqDate } from "@/lib/hq-format";
+import { formatHqDate, formatHqTime } from "@/lib/hq-format";
 
 // HQ date field. A plain text input, not the native date input: a browser's
 // date picker follows the browser's locale (month first in US English), and HQ
@@ -11,6 +11,29 @@ import { formatHqDate } from "@/lib/hq-format";
 // compile `pattern` as ^(?:…)$ with the "v" flag; [0-9] and [.] are valid there.
 // tests/hq-date-input.test.ts checks this exact string.
 export const HQ_DATE_PATTERN = "[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}";
+
+/** 24-hour "H:MM" or "HH:MM"; the server (parseHqTime) checks the range. Same no-backslash rule. */
+export const HQ_TIME_PATTERN = "[0-9]{1,2}:[0-9]{2}";
+
+/**
+ * HQ time field: 24-hour, Ljubljana time, text not a native time picker
+ * (which can show AM/PM). `stored` is an ISO timestamp; its Ljubljana time is shown.
+ */
+export function TimeInput({ name, typed, stored, className }: { name: string; typed?: string; stored?: string | null; className: string }) {
+  return (
+    <input
+      name={name}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder="HH:MM"
+      pattern={HQ_TIME_PATTERN}
+      title="24-hour time, e.g. 14:30"
+      defaultValue={typed ?? (stored ? formatHqTime(stored) : "")}
+      className={`tabular-nums ${className}`}
+    />
+  );
+}
 
 export function DateInput({
   name,

@@ -613,6 +613,7 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
     const hq = await import("../lib/hq-data.ts");
     const tasks = await import("../app/dashboard/tasks/actions.ts");
     const checklist = await import("../app/dashboard/checklist/actions.ts");
+    const pipeline = await import("../app/dashboard/pipeline/actions.ts");
     const calls: [string, Promise<unknown>][] = [
       ["createClientAction", actions.createClientAction({ status: "idle" }, form({ name: "Acme", slug: "acme" }))],
       ["setClientActiveAction", actions.setClientActiveAction({ status: "idle" }, form({ clientId: CLIENT_A, active: "false" }))],
@@ -628,6 +629,11 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
       ["getBillingOverview", hq.getBillingOverview()],
       ["getTasks", hq.getTasks()],
       ["getChecklist", hq.getChecklist()],
+      ["getPipeline", hq.getPipeline()],
+      ["saveProspectAction", pipeline.saveProspectAction({ status: "idle" }, form({ company: "Acme", source: "outreach", stage: "replied", currency: "USD" }))],
+      ["setProspectStageAction", pipeline.setProspectStageAction({ status: "idle" }, form({ id: CLIENT_A, stage: "call_held" }))],
+      ["addProspectFromMeetingAction", pipeline.addProspectFromMeetingAction({ status: "idle" }, form({ meetingId: CLIENT_A }))],
+      ["deleteProspectAction", pipeline.deleteProspectAction({ status: "idle" }, form({ id: CLIENT_A }))],
       ["addTaskAction", tasks.addTaskAction({ status: "idle" }, form({ title: "x" }))],
       ["updateTaskAction", tasks.updateTaskAction({ status: "idle" }, form({ id: CLIENT_A, title: "x" }))],
       ["setTaskDoneAction", tasks.setTaskDoneAction({ status: "idle" }, form({ id: CLIENT_A, done: "true" }))],
