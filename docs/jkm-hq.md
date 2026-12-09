@@ -45,6 +45,28 @@ Leak test for staging: `supabase/tests/003_hq_tables_leak_test.sql`. **Run order
   - **Expected next month**: monthly fees of `onboarding`, `active` and `notice` accounts whose `ends_on` is empty or after the 1st of next month (an account ending exactly on the 1st is not counted), plus unpaid setup fees due next month on accounts that haven't ended. No proration; prospects are never counted.
 - **Today page**: Clients (active clients = `active` + `notice`; minimum term end amber within 30 days) and Money (MRR ≈ €, setup fees paid / due, expected next month, rates updated).
 
+## Dates and times in HQ (step 6)
+
+Everything under `/dashboard` except the client portal preview (`/dashboard/clients/[slug]`, which must look exactly like the client's portal) formats dates through `lib/hq-format.ts`, in **Europe/Ljubljana**:
+
+| Helper | Example |
+|---|---|
+| `formatHqDate(v)` | 9 Dec 2026 |
+| `formatHqDate(v, "short")` | 09.12.2026 |
+| `formatHqTime(v)` | 14:30 (24-hour, never AM/PM) |
+| `formatHqDateTime(v)` | 9 Dec 2026, 14:30 |
+
+`v` can be a `Date`, an ISO timestamp (shown in Ljubljana time) or a `date` column value `YYYY-MM-DD` (shown as is). The strings are built by hand with a fixed month list, so they don't depend on ICU data or the browser.
+
+HQ date **inputs** are text fields (`dd.mm.yyyy`), not the browser's date picker, which follows the browser's locale and can be month first. The server accepts `9.12.2026`, `09.12.2026` or `2026-12-09` (`parseHqDate`) and refuses anything else, including month-first input. `tests/hq-format.test.ts` fails if any HQ file uses `en-US`, `hour12: true`, `h:mm a`, `toLocale*String`, a native date input, or its own `Intl.DateTimeFormat`.
+
+## Tasks and checklist (step 6)
+
+- **Tasks** (`/dashboard/tasks`): title (1–200), optional due date, optional link to one paying client **or** one prospect (JKM's internal client is refused). Open tasks are listed overdue (red), today, upcoming by date, then undated; done tasks from the last 30 days follow, muted. Done / Undo, Edit (title and due date), Delete (with confirm).
+- **Checklist** (`/dashboard/checklist`): the 8 seeded rows in sort order; each has "Done on" (empty = open) and a note (up to 500 characters). Rows are never created or deleted from the app.
+- **Today**: Tasks (primary: overdue; the next 7 open tasks) and Checklist (primary: N / 8 done; the open items; one line "Business setup complete" when all are done).
+- "Today" and "overdue" use the Ljubljana date (`hqToday`).
+
 ## Routes (step 2)
 
 All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Every page and the layout call `requireDashboardUser()` first (`tests/dashboard-shell.test.ts`).
@@ -55,7 +77,9 @@ All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Ev
 | `/dashboard/clients` | Client management (members, sync tokens, billing) |
 | `/dashboard/clients/[slug]` | Portal preview. Only non-internal, active clients; `jkm` and unknown slugs are a 404. |
 | `/dashboard/settings` | JKM sync token (status, create/rotate, shown once) and exchange rates. |
-| `/dashboard/pipeline`, `/tasks`, `/checklist` | Coming soon |
+| `/dashboard/tasks` | To-do list |
+| `/dashboard/checklist` | Business setup checklist |
+| `/dashboard/pipeline` | Coming soon |
 | `/dashboard/archive` | The old Tally leads view, unchanged |
 
 ## Syncing JKM's own Sellbird (step 3)

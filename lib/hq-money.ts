@@ -8,13 +8,15 @@
 // - Month boundaries are Europe/Ljubljana (docs/jkm-hq.md). Database `date`
 //   values are calendar dates and are compared as YYYY-MM-DD strings.
 
+import { HQ_TIMEZONE, hqToday } from "@/lib/hq-format";
+
 export const CURRENCIES = ["USD", "GBP", "EUR"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
 export const ACCOUNT_STATUSES = ["onboarding", "active", "paused", "notice", "ended"] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
-export const HQ_TIMEZONE = "Europe/Ljubljana";
+export { HQ_TIMEZONE, hqToday };
 /** Months added to the start date when no minimum term end is given. */
 export const DEFAULT_MIN_TERM_MONTHS = 3;
 /** Exchange rates older than this are flagged. */
@@ -107,13 +109,6 @@ export function sumEur(amounts: ByCurrency, rates: Rates): EurTotal {
 // ---------------------------------------------------------------------------
 // Dates (Europe/Ljubljana)
 // ---------------------------------------------------------------------------
-
-const ljubljanaDay = new Intl.DateTimeFormat("en-CA", { timeZone: HQ_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" });
-
-/** Today's calendar date in Ljubljana, YYYY-MM-DD. */
-export function hqToday(now: Date): string {
-  return ljubljanaDay.format(now);
-}
 
 /** YYYY-MM of a YYYY-MM-DD date. */
 const monthOf = (day: string) => day.slice(0, 7);
@@ -241,18 +236,4 @@ export function formatMoney(cents: number, currency: Currency): string {
 /** "≈ €1,500.00" for a converted total, or "rate missing" when it couldn't be converted. */
 export function formatEurApprox(total: EurTotal): string {
   return total.eurCents === null ? "rate missing" : `≈ ${formatMoney(total.eurCents, "EUR")}`;
-}
-
-const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const timestampDayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: HQ_TIMEZONE });
-
-/** "9 Dec 2026" for a calendar date (YYYY-MM-DD). */
-export function formatDay(day: string): string {
-  return dayFormat.format(new Date(`${day}T00:00:00Z`));
-}
-
-/** "9 Dec 2026" for a timestamp, as the date in Ljubljana. */
-export function formatTimestampDay(iso: string): string {
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? timestampDayFormat.format(new Date(t)) : "unknown date";
 }

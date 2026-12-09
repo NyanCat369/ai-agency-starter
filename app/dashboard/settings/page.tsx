@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getFxRates, getInternalSyncStatus } from "@/lib/hq-data";
-import { FX_STALE_DAYS, formatTimestampDay, ratesFreshness } from "@/lib/hq-money";
+import { formatHqDate, formatHqDateTime } from "@/lib/hq-format";
+import { FX_STALE_DAYS, ratesFreshness } from "@/lib/hq-money";
 import { relativeTime } from "@/lib/portal-data";
 import { requireDashboardUser } from "@/lib/supabase-auth";
 import { FxRatesForm, RotateInternalTokenForm } from "./forms";
@@ -18,7 +19,7 @@ export default async function SettingsPage() {
   const now = new Date();
   const when = (iso: string | null, empty: string) =>
     iso ? (
-      <time dateTime={iso} title={iso} className="tabular-nums">
+      <time dateTime={iso} title={formatHqDateTime(iso)} className="tabular-nums">
         {relativeTime(iso, now)}
       </time>
     ) : (
@@ -72,7 +73,7 @@ export default async function SettingsPage() {
                 <span className="tabular-nums">{r.currency}</span>:{" "}
                 {r.updatedAt ? (
                   <>
-                    updated <time dateTime={r.updatedAt}>{formatTimestampDay(r.updatedAt)}</time>
+                    updated <time dateTime={r.updatedAt}>{formatHqDate(r.updatedAt)}</time>
                     {freshness === "stale" && <>, more than {FX_STALE_DAYS} days ago</>}
                   </>
                 ) : (

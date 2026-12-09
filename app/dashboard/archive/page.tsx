@@ -6,7 +6,8 @@ import {
   type MeetingStatus,
   type Temperature,
 } from "@/lib/dashboard-data";
-import { getDefaultTimezone, getDisplayLocale, startOfDayInZone } from "@/lib/locale";
+import { formatHqDateTime, formatHqDayOfMonth, formatHqTime, formatHqWeekday, HQ_TIMEZONE } from "@/lib/hq-format";
+import { startOfDayInZone } from "@/lib/locale";
 import { requireDashboardUser } from "@/lib/supabase-auth";
 
 // Render per request so Supabase data and "received X ago" stay current.
@@ -64,18 +65,8 @@ function formatRelative(iso: string) {
   return `${Math.round(diffMin / (60 * 24))}d ago`;
 }
 
-// Dates render in the configured business time zone (Europe/London by default),
-// not the server's, so GMT/BST is handled correctly on UTC hosts.
-const displayTimezone = getDefaultTimezone();
-const displayLocale = getDisplayLocale();
-const weekdayFmt = new Intl.DateTimeFormat(displayLocale, { weekday: "short", timeZone: displayTimezone });
-const dayFmt = new Intl.DateTimeFormat(displayLocale, { day: "numeric", timeZone: displayTimezone });
-const timeFmt = new Intl.DateTimeFormat(displayLocale, {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: displayTimezone,
-  timeZoneName: "short",
-});
+// Dates and times use the JKM HQ format (lib/hq-format.ts): Europe/Ljubljana,
+// day before month, 24-hour.
 
 // The Tally leads view from before JKM HQ, kept as it was. The lead webhook
 // still writes to these tables.
@@ -85,7 +76,7 @@ export default async function ArchivePage() {
 
   const [leads, meetings] = await Promise.all([getRecentLeads(), getUpcomingMeetings()]);
 
-  const startOfToday = startOfDayInZone(new Date(), displayTimezone);
+  const startOfToday = startOfDayInZone(new Date(), HQ_TIMEZONE);
   const leadsToday = leads.filter((l) => new Date(l.receivedAt) >= startOfToday).length;
 
   const total = leads.length;
@@ -195,7 +186,9 @@ export default async function ArchivePage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right text-xs text-zinc-500">
-                      {formatRelative(lead.receivedAt)}
+                      <time dateTime={lead.receivedAt} title={formatHqDateTime(lead.receivedAt)}>
+                        {formatRelative(lead.receivedAt)}
+                      </time>
                     </td>
                   </tr>
                 ))}
@@ -220,9 +213,9 @@ export default async function ArchivePage() {
                 <li key={m.id} className="flex gap-3 px-4 py-3">
                   <div className="w-14 shrink-0 rounded-lg bg-zinc-800/80 py-1.5 text-center">
                     <p className="text-[10px] uppercase tracking-wide text-zinc-500">
-                      {weekdayFmt.format(start)}
+                      {formatHqWeekday(start)}
                     </p>
-                    <p className="text-lg font-semibold leading-tight tabular-nums">{dayFmt.format(start)}</p>
+                    <p className="text-lg font-semibold leading-tight tabular-nums">{formatHqDayOfMonth(start)}</p>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
@@ -233,7 +226,10 @@ export default async function ArchivePage() {
                       {m.title} · {m.company}
                     </p>
                     <p className="mt-1 text-xs text-zinc-400">
-                      {timeFmt.format(start)} · {m.durationMin} min · {m.channel}
+                      <time dateTime={m.startsAt} title={formatHqDateTime(start)}>
+                        {formatHqTime(start)}
+                      </time>{" "}
+                      · {m.durationMin} min · {m.channel}
                     </p>
                   </div>
                 </li>

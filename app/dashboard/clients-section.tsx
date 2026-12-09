@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { BillingRow } from "@/lib/hq-data";
-import { daysBetween, formatDay, formatMoney, toCents, type AccountStatus } from "@/lib/hq-money";
+import { formatHqDate } from "@/lib/hq-format";
+import { daysBetween, formatMoney, toCents, type AccountStatus } from "@/lib/hq-money";
 
 const STATUS_LABELS: Record<AccountStatus, string> = {
   onboarding: "Onboarding",
@@ -77,9 +78,9 @@ export function ClientsSection({ rows, today }: { rows: BillingRow[]; today: str
                     <td className="px-4 py-2 text-zinc-100">{client.name}</td>
                     <td className="px-4 py-2 text-zinc-400">{account.plan || "—"}</td>
                     <td className="px-4 py-2 text-right tabular-nums text-zinc-200">{fee === null ? "—" : formatMoney(fee, account.currency)}</td>
-                    <td className="px-4 py-2 tabular-nums text-zinc-400">{account.startDate ? formatDay(account.startDate) : "—"}</td>
+                    <td className="px-4 py-2 tabular-nums text-zinc-400">{account.startDate ? formatHqDate(account.startDate) : "—"}</td>
                     <td className={`px-4 py-2 tabular-nums ${termSoon ? "text-amber-300" : "text-zinc-400"}`}>
-                      {account.minTermEnd ? formatDay(account.minTermEnd) : "—"}
+                      {account.minTermEnd ? formatHqDate(account.minTermEnd) : "—"}
                       {termSoon && <span className="sr-only"> (within {TERM_WARNING_DAYS} days)</span>}
                     </td>
                     <td className={`px-4 py-2 ${STATUS_STYLES[account.status]}`}>{STATUS_LABELS[account.status]}</td>

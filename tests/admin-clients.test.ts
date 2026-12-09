@@ -611,6 +611,8 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
     const settings = await import("../app/dashboard/settings/actions.ts");
     const loaders = await import("../lib/admin-portal-data.ts");
     const hq = await import("../lib/hq-data.ts");
+    const tasks = await import("../app/dashboard/tasks/actions.ts");
+    const checklist = await import("../app/dashboard/checklist/actions.ts");
     const calls: [string, Promise<unknown>][] = [
       ["createClientAction", actions.createClientAction({ status: "idle" }, form({ name: "Acme", slug: "acme" }))],
       ["setClientActiveAction", actions.setClientActiveAction({ status: "idle" }, form({ clientId: CLIENT_A, active: "false" }))],
@@ -624,6 +626,13 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
       ["saveClientAccountAction", actions.saveClientAccountAction({ status: "idle" }, form({ clientId: CLIENT_A, monthlyFee: "1", currency: "EUR", status: "active" }))],
       ["getFxRates", hq.getFxRates()],
       ["getBillingOverview", hq.getBillingOverview()],
+      ["getTasks", hq.getTasks()],
+      ["getChecklist", hq.getChecklist()],
+      ["addTaskAction", tasks.addTaskAction({ status: "idle" }, form({ title: "x" }))],
+      ["updateTaskAction", tasks.updateTaskAction({ status: "idle" }, form({ id: CLIENT_A, title: "x" }))],
+      ["setTaskDoneAction", tasks.setTaskDoneAction({ status: "idle" }, form({ id: CLIENT_A, done: "true" }))],
+      ["deleteTaskAction", tasks.deleteTaskAction({ status: "idle" }, form({ id: CLIENT_A }))],
+      ["saveChecklistItemAction", checklist.saveChecklistItemAction({ status: "idle" }, form({ key: "domain" }))],
       ["getActiveClients", loaders.getActiveClients()],
       ["getClientsForAdmin", loaders.getClientsForAdmin()],
       ["getClientStatsForAdmin", loaders.getClientStatsForAdmin(CLIENT_A, 30)],

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatHqDateTime } from "@/lib/hq-format";
 import { syncFreshness, SYNC_STALE_HOURS } from "@/lib/hq-data";
 import { formatCount, formatPercent, relativeTime, type PortalRange, type PortalStats } from "@/lib/portal-data";
 import { ActivityChart, ActivityLegend } from "@/app/portal/activity-chart";
@@ -50,7 +51,7 @@ function OutreachBody({ stats, range, now }: { stats: PortalStats; range: Portal
       {freshness === "fresh" && stats.lastSyncedAt ? (
         <p className="text-xs text-zinc-500">
           Last synced{" "}
-          <time dateTime={stats.lastSyncedAt} title={stats.lastSyncedAt} className="tabular-nums">
+          <time dateTime={stats.lastSyncedAt} title={formatHqDateTime(stats.lastSyncedAt)} className="tabular-nums">
             {relativeTime(stats.lastSyncedAt, now)}
           </time>
         </p>
@@ -61,7 +62,7 @@ function OutreachBody({ stats, range, now }: { stats: PortalStats; range: Portal
           ) : (
             <>
               Last synced{" "}
-              <time dateTime={stats.lastSyncedAt} title={stats.lastSyncedAt} className="tabular-nums">
+              <time dateTime={stats.lastSyncedAt} title={formatHqDateTime(stats.lastSyncedAt)} className="tabular-nums">
                 {relativeTime(stats.lastSyncedAt, now)}
               </time>
               , more than <span className="tabular-nums">{SYNC_STALE_HOURS}</span> hours ago. These numbers may be out of date.

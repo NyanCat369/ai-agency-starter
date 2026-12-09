@@ -13,6 +13,7 @@ import {
   saveClientAccountAction,
   setClientActiveAction,
 } from "./actions";
+import { DateInput } from "../date-input";
 import { TokenNotice } from "../token-notice";
 
 const IDLE: AdminActionState = { status: "idle" };
@@ -161,7 +162,6 @@ export function BillingForm({ clientId, account }: { clientId: string; account: 
   const typed = state.status === "error" ? state.values : undefined;
   const value = (key: string, stored: string | null | undefined) => typed?.[key] ?? stored ?? "";
   const money = `${input} font-mono tabular-nums`;
-  const date = `${input} tabular-nums`;
 
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -200,24 +200,24 @@ export function BillingForm({ clientId, account }: { clientId: string; account: 
       </label>
       <label className="text-sm text-zinc-400">
         Setup fee due
-        <input name="setupFeeDueOn" type="date" defaultValue={value("setupFeeDueOn", account?.setupFeeDueOn)} className={`mt-1 ${date}`} />
+        <DateInput name="setupFeeDueOn" typed={typed?.setupFeeDueOn} stored={account?.setupFeeDueOn} className={`mt-1 ${input}`} />
       </label>
       <label className="text-sm text-zinc-400">
         Setup fee paid
-        <input name="setupFeePaidOn" type="date" defaultValue={value("setupFeePaidOn", account?.setupFeePaidOn)} className={`mt-1 ${date}`} />
+        <DateInput name="setupFeePaidOn" typed={typed?.setupFeePaidOn} stored={account?.setupFeePaidOn} className={`mt-1 ${input}`} />
       </label>
       <label className="text-sm text-zinc-400">
         Start date
-        <input name="startDate" type="date" defaultValue={value("startDate", account?.startDate)} className={`mt-1 ${date}`} />
+        <DateInput name="startDate" typed={typed?.startDate} stored={account?.startDate} className={`mt-1 ${input}`} />
       </label>
       <label className="text-sm text-zinc-400">
         Minimum term ends
-        <input name="minTermEnd" type="date" defaultValue={value("minTermEnd", account?.minTermEnd)} className={`mt-1 ${date}`} />
+        <DateInput name="minTermEnd" typed={typed?.minTermEnd} stored={account?.minTermEnd} className={`mt-1 ${input}`} />
         <span className="mt-1 block text-xs text-zinc-500">Empty: start + {DEFAULT_MIN_TERM_MONTHS} months</span>
       </label>
       <label className="text-sm text-zinc-400">
         Ends on
-        <input name="endsOn" type="date" defaultValue={value("endsOn", account?.endsOn)} className={`mt-1 ${date}`} />
+        <DateInput name="endsOn" typed={typed?.endsOn} stored={account?.endsOn} className={`mt-1 ${input}`} />
       </label>
       <label className="text-sm text-zinc-400 sm:col-span-2 lg:col-span-4">
         Notes

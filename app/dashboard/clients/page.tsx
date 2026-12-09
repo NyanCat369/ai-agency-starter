@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getClientsForAdmin } from "@/lib/admin-portal-data";
 import { getBillingOverview } from "@/lib/hq-data";
+import { formatHqDateTime } from "@/lib/hq-format";
 import { formatMoney, toCents } from "@/lib/hq-money";
 import { relativeTime } from "@/lib/portal-data";
 import { requireDashboardUser } from "@/lib/supabase-auth";
@@ -69,7 +70,15 @@ export default async function ClientsPage() {
                       <span className="tabular-nums text-zinc-300 md:text-right">
                         {c.members.length} <span className="text-zinc-500 md:hidden">members</span>
                       </span>
-                      <span className="text-zinc-400">{c.lastSyncedAt ? relativeTime(c.lastSyncedAt, now) : "Never"}</span>
+                      <span className="text-zinc-400">
+                        {c.lastSyncedAt ? (
+                          <time dateTime={c.lastSyncedAt} title={formatHqDateTime(c.lastSyncedAt)}>
+                            {relativeTime(c.lastSyncedAt, now)}
+                          </time>
+                        ) : (
+                          "Never"
+                        )}
+                      </span>
                     </summary>
   
                     <div className="grid gap-6 border-t border-zinc-800/70 bg-zinc-900/30 px-4 py-4 md:grid-cols-2">

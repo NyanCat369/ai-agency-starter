@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getActiveClients, previewPath } from "@/lib/admin-portal-data";
-import { getBillingOverview, getFxRates, getOutreachStats } from "@/lib/hq-data";
-import { hqToday } from "@/lib/hq-money";
+import { getBillingOverview, getChecklist, getFxRates, getOutreachStats, getTasks } from "@/lib/hq-data";
+import { hqToday } from "@/lib/hq-format";
 import { parseRange } from "@/lib/portal-data";
 import { requireDashboardUser } from "@/lib/supabase-auth";
+import { ChecklistSection } from "./checklist-section";
 import { ClientsSection } from "./clients-section";
 import { MoneySection } from "./money-section";
 import { OutreachSection } from "./outreach-section";
+import { TasksSection } from "./tasks-section";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +21,6 @@ export const metadata: Metadata = {
 // the step that builds them (see docs/jkm-hq.md).
 const NEEDS_YOU = { title: "Needs you", step: 8, note: "Replies waiting, calls today and this week, tasks due." };
 const PIPELINE = { title: "Pipeline", step: 7, note: "Prospects by stage, next actions and value." };
-const LATER = [
-  { title: "Tasks", step: 6, note: "Open and overdue to-dos." },
-  { title: "Checklist", step: 6, note: "Business setup items still open." },
-] as const;
 
 export default async function TodayPage(props: { searchParams: Promise<{ client?: string | string[]; range?: string | string[] }> }) {
   // Server-side check in addition to the proxy: no data loads without it.
@@ -36,7 +34,13 @@ export default async function TodayPage(props: { searchParams: Promise<{ client?
   }
 
   const range = parseRange(searchParams.range);
-  const [outreach, billing, fx] = await Promise.all([getOutreachStats(range), getBillingOverview(), getFxRates()]);
+  const [outreach, billing, fx, tasks, checklist] = await Promise.all([
+    getOutreachStats(range),
+    getBillingOverview(),
+    getFxRates(),
+    getTasks(),
+    getChecklist(),
+  ]);
   const now = new Date();
 
   return (
@@ -48,9 +52,8 @@ export default async function TodayPage(props: { searchParams: Promise<{ client?
         <Placeholder {...PIPELINE} wide />
         <ClientsSection rows={billing} today={hqToday(now)} />
         <MoneySection rows={billing} fx={fx} now={now} />
-        {LATER.map((b) => (
-          <Placeholder key={b.title} {...b} />
-        ))}
+        <TasksSection open={tasks.open} />
+        <ChecklistSection items={checklist} />
       </div>
     </main>
   );

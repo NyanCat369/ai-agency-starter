@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { BillingRow, FxRates } from "@/lib/hq-data";
+import { formatHqDate } from "@/lib/hq-format";
 import {
   expectedNextMonth,
   formatEurApprox,
-  formatTimestampDay,
   FX_STALE_DAYS,
   mrrEur,
   ratesFreshness,
@@ -49,7 +49,7 @@ export function MoneySection({ rows, fx, now }: { rows: BillingRow[]; fx: FxRate
       <p className={`border-t border-zinc-800 px-4 py-2 text-xs ${freshness === "fresh" ? "text-zinc-500" : "text-amber-300"}`}>
         {fx.oldestUpdate ? (
           <>
-            Rates updated <time dateTime={fx.oldestUpdate}>{formatTimestampDay(fx.oldestUpdate)}</time>
+            Rates updated <time dateTime={fx.oldestUpdate}>{formatHqDate(fx.oldestUpdate)}</time>
             {freshness === "stale" && <>, more than {FX_STALE_DAYS} days ago. Update them in Settings.</>}
           </>
         ) : (
