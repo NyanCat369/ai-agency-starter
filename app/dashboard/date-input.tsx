@@ -3,8 +3,14 @@ import { formatHqDate } from "@/lib/hq-format";
 // HQ date field. A plain text input, not the native date input: a browser's
 // date picker follows the browser's locale (month first in US English), and HQ
 // dates are always day first. Accepts "9.12.2026", "09.12.2026" or "2026-12-09"; the
-// server parses it with parseHqDate (lib/hq-format.ts).
-export const HQ_DATE_PATTERN = "\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2}";
+// server parses it with parseHqDate (lib/hq-format.ts), which is the real check
+// (it rejects 31.04.2026 etc.); this pattern only catches obvious typos.
+//
+// No backslashes on purpose: "\d" in a JS string literal silently becomes "d",
+// which is how an earlier version matched only the text "dd.dd.dddd". Browsers
+// compile `pattern` as ^(?:…)$ with the "v" flag; [0-9] and [.] are valid there.
+// tests/hq-date-input.test.ts checks this exact string.
+export const HQ_DATE_PATTERN = "[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}";
 
 export function DateInput({
   name,
