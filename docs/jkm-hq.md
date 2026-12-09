@@ -18,7 +18,7 @@ JKM's own Sellbird syncs through the same endpoint and tables as a client's, und
 3. **Portal auth.** `resolvePortalUser()` signs out and returns `no_access` unless the client row says `internal = false`.
 4. **Admin app.** `getActiveClients`, `getClientsForAdmin` and `resolveSelectedClient` leave out internal clients. The slug `jkm` is reserved in `createClientRecord`. `addClientMember` and `rotateSyncToken` refuse the internal client.
 
-The JKM sync token is not rotated from `/dashboard/clients`. A Settings page will own it (step 2 or 3).
+The JKM sync token is not rotated from `/dashboard/clients`; it is created and rotated on `/dashboard/settings` (`rotateInternalSyncToken`, which works only for the internal client).
 
 Leak test for staging: `supabase/tests/002_internal_client_leak_test.sql`.
 
@@ -30,10 +30,61 @@ All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Ev
 
 | Route | Content |
 |---|---|
-| `/dashboard` | Today (placeholders until step 8). `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
+| `/dashboard` | Today: Needs you (step 8), Outreach (step 3, `?range=7` or `30`), then placeholders. `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
 | `/dashboard/clients` | Client management (members, sync tokens) |
 | `/dashboard/clients/[slug]` | Portal preview. Only non-internal, active clients; `jkm` and unknown slugs are a 404. |
-| `/dashboard/pipeline`, `/tasks`, `/checklist`, `/settings` | Coming soon |
+| `/dashboard/settings` | JKM sync token (status, create/rotate, shown once). Exchange rates in step 5. |
+| `/dashboard/pipeline`, `/tasks`, `/checklist` | Coming soon |
 | `/dashboard/archive` | The old Tally leads view, unchanged |
+
+## Syncing JKM's own Sellbird (step 3)
+
+The Outreach section on `/dashboard` shows JKM's numbers from the existing sync (`scripts/sync_sellbird.py`, Python 3.11+, standard library only). Only counts, dates, company and contact names and meeting status are sent. It warns in amber when the last sync is more than 26 hours old, so run it at least daily.
+
+Commands below are for PowerShell on the machine that runs JKM's Sellbird, from the root of this repo. Replace `C:\sellbird\data\sellbird.db` with the real path of JKM's Sellbird database, and `https://jkmgrowth.com` with the production origin (`SITE_URL`) **exactly**, with no `www` if the site redirects away from it: the script refuses redirects, so a redirecting URL fails.
+
+**1. Tag the Sellbird database as JKM's** (once). The script refuses to send a database that isn't tagged with the same slug as `--client`:
+
+```powershell
+@'
+import sqlite3
+c = sqlite3.connect(r"C:\sellbird\data\sellbird.db")
+c.execute("INSERT INTO settings (key, value, updated_at) VALUES ('jkm_client_slug', 'jkm', CURRENT_TIMESTAMP) "
+          "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP")
+c.commit()
+print(c.execute("SELECT value FROM settings WHERE key = 'jkm_client_slug'").fetchone())
+'@ | python -
+```
+
+It should print `('jkm',)`. (The same SQL is printed by the script if the tag is missing.)
+
+**2. Create the token** on `/dashboard/settings` → JKM sync token → Create sync token. Copy it from the amber box; it is shown once.
+
+**3. Set the token and the endpoint** for this PowerShell session:
+
+```powershell
+$env:JKM_SYNC_TOKEN_JKM = "<paste the token>"
+$env:JKM_SYNC_URL = "https://jkmgrowth.com/api/sync/sellbird"
+```
+
+To keep them for future sessions (stored in your Windows user environment, readable by programs running as you): `setx JKM_SYNC_TOKEN_JKM "<token>"` and `setx JKM_SYNC_URL "https://jkmgrowth.com/api/sync/sellbird"`, then open a new terminal.
+
+**4. Dry run** (reads the database read-only, prints the payload, sends nothing; needs no token or URL):
+
+```powershell
+python scripts\sync_sellbird.py --db C:\sellbird\data\sellbird.db --client jkm --dry-run
+```
+
+Check the summary at the end looks like JKM's numbers and that no email address or message text appears in the payload.
+
+**5. Real run:**
+
+```powershell
+python scripts\sync_sellbird.py --db C:\sellbird\data\sellbird.db --client jkm
+```
+
+It prints `Synced jkm: N days, M meetings.` Then `/dashboard` shows the numbers with "Last synced just now", and Settings shows the token as last used just now.
+
+If it answers 401, the token is wrong or was rotated: create a new one in Settings and repeat step 3. If it answers 404 on a preview URL, that is expected: previews never reach the database.
 
 The full design and build order are in `reports/jkm-hq-design.md` (local, not tracked).

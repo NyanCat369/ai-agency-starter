@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type FormEvent } from "react";
+import { useActionState, type FormEvent } from "react";
 import type { AdminActionState } from "@/lib/admin-clients";
 import {
   addMemberAction,
@@ -9,6 +9,7 @@ import {
   rotateSyncTokenAction,
   setClientActiveAction,
 } from "./actions";
+import { TokenNotice } from "../token-notice";
 
 const IDLE: AdminActionState = { status: "idle" };
 
@@ -117,7 +118,6 @@ export function RemoveMemberForm({ clientId, userId, email }: { clientId: string
 
 export function RotateTokenForm({ clientId, clientName, hasToken }: { clientId: string; clientName: string; hasToken: boolean }) {
   const [state, action, pending] = useActionState(rotateSyncTokenAction, IDLE);
-  const [copied, setCopied] = useState(false);
   const token = state.status === "ok" ? state.token : undefined;
 
   return (
@@ -136,29 +136,7 @@ export function RotateTokenForm({ clientId, clientName, hasToken }: { clientId: 
         </button>
       </form>
       <Result state={state} />
-      {token && (
-        <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-          <p className="font-medium text-amber-200">Copy this token now. It won&apos;t be shown again.</p>
-          <p className="mt-1 text-amber-100/70">Only a hash is stored. If you lose it, rotate again.</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="break-all rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100">{token}</code>
-            <button
-              type="button"
-              className={button}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(token);
-                  setCopied(true);
-                } catch {
-                  setCopied(false);
-                }
-              }}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        </div>
-      )}
+      {token && <TokenNotice token={token} />}
     </div>
   );
 }

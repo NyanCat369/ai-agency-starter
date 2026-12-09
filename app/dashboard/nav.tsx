@@ -24,7 +24,10 @@ export function DashboardNav() {
   };
 
   return (
-    <nav aria-label="JKM HQ" className="mx-auto mt-3 flex max-w-7xl items-center gap-x-3 overflow-x-auto px-4 text-sm sm:px-6">
+    <nav
+      aria-label="JKM HQ"
+      className="mx-auto mt-3 flex max-w-7xl items-center gap-x-3 overflow-x-auto overflow-y-hidden px-4 text-sm [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+    >
       {NAV_LINKS.map(({ href, label }, i) => (
         <span key={href} className="flex items-center gap-x-3 whitespace-nowrap">
           {i > 0 && (

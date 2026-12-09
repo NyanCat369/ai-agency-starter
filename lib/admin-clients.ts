@@ -232,6 +232,38 @@ export async function rotateSyncToken(deps: AdminDeps, form: FormData): Promise<
   if (kind === "missing") return fail("That client no longer exists.");
   if (kind === "internal") return fail("JKM's internal sync token can't be rotated here.");
 
+  return storeNewSyncToken(deps, db, clientId);
+}
+
+/**
+ * Rotates the sync token of JKM's own internal client (Settings page). Takes
+ * no input: the client is looked up by the reserved slug and must be marked
+ * internal, so this can never rotate a paying client's token.
+ */
+export async function rotateInternalSyncToken(deps: AdminDeps): Promise<AdminActionState> {
+  await deps.requireAdmin();
+  const db = deps.db();
+
+  const { data, error } = await db
+    .from("clients")
+    .select("id, internal")
+    .eq("slug", INTERNAL_CLIENT_SLUG)
+    .eq("internal", true)
+    .maybeSingle();
+  if (error) {
+    logError("admin: internal client lookup failed", error);
+    return fail("Couldn't rotate the token. Please try again.");
+  }
+  const row = data as { id?: unknown; internal?: unknown } | null;
+  const clientId = ClientId.safeParse(row?.id);
+  if (!row || row.internal !== true || !clientId.success) {
+    return fail("There is no internal JKM client. Run migration 002 first.");
+  }
+  return storeNewSyncToken(deps, db, clientId.data);
+}
+
+/** Stores the SHA-256 hash of a fresh token for the client and returns the plain token once. */
+async function storeNewSyncToken(deps: AdminDeps, db: Pick<SupabaseClient, "from">, clientId: string): Promise<AdminActionState> {
   const token = (deps.newToken ?? generateSyncToken)();
   const { error } = await db
     .from("client_sync_tokens")

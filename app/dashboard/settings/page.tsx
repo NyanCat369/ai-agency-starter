@@ -1,12 +1,69 @@
 import type { Metadata } from "next";
+import { getInternalSyncStatus } from "@/lib/hq-data";
+import { relativeTime } from "@/lib/portal-data";
 import { requireDashboardUser } from "@/lib/supabase-auth";
-import { ComingSoon } from "../coming-soon";
+import { RotateInternalTokenForm } from "./forms";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Settings",
 };
 
 export default async function SettingsPage() {
+  // Server-side check in addition to the proxy: no data loads without it.
   await requireDashboardUser();
-  return <ComingSoon title="Settings" step={3} note="The JKM sync token (step 3) and exchange rates (step 5)." />;
+  const status = await getInternalSyncStatus();
+  const now = new Date();
+  const when = (iso: string | null, empty: string) =>
+    iso ? (
+      <time dateTime={iso} title={iso} className="tabular-nums">
+        {relativeTime(iso, now)}
+      </time>
+    ) : (
+      <span className="text-zinc-500">{empty}</span>
+    );
+
+  return (
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
+
+      <section aria-labelledby="sync-token" className="rounded-md border border-zinc-800 p-4">
+        <h2 id="sync-token" className="text-sm font-medium text-zinc-200">
+          JKM sync token
+        </h2>
+        <p className="mt-1 text-xs text-zinc-500">
+          Used by <code className="font-mono">scripts/sync_sellbird.py --client jkm</code> to send JKM&apos;s own Sellbird numbers. See docs/jkm-hq.md.
+        </p>
+        {status === null ? (
+          <p role="alert" className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-amber-200">
+            There is no internal JKM client yet. Run supabase/migrations/002_jkm_hq_internal_client.sql first.
+          </p>
+        ) : (
+          <>
+            <dl className="mt-3 grid max-w-md grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+              <dt className="text-zinc-500">Token</dt>
+              <dd className="text-zinc-200">{status.hasToken ? "Exists" : "None yet"}</dd>
+              <dt className="text-zinc-500">Created</dt>
+              <dd className="text-zinc-200">{when(status.tokenCreatedAt, "—")}</dd>
+              <dt className="text-zinc-500">Last used</dt>
+              <dd className="text-zinc-200">{when(status.lastUsedAt, "Never")}</dd>
+            </dl>
+            <div className="mt-4">
+              <RotateInternalTokenForm hasToken={status.hasToken} />
+            </div>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="fx" className="rounded-md border border-zinc-800 p-4">
+        <h2 id="fx" className="text-sm font-medium text-zinc-200">
+          Exchange rates
+        </h2>
+        <p className="mt-1 text-sm text-zinc-400">
+          Coming in step <span className="tabular-nums">5</span>.
+        </p>
+      </section>
+    </main>
+  );
 }
