@@ -24,4 +24,16 @@ Leak test for staging: `supabase/tests/002_internal_client_leak_test.sql`.
 
 **Deploy order:** run migration 002 before deploying this code. The app now selects and filters on `clients.internal`, so without the column the dashboard and portal fail closed (errors, no data).
 
+## Routes (step 2)
+
+All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Every page and the layout call `requireDashboardUser()` first (`tests/dashboard-shell.test.ts`).
+
+| Route | Content |
+|---|---|
+| `/dashboard` | Today (placeholders until step 8). `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
+| `/dashboard/clients` | Client management (members, sync tokens) |
+| `/dashboard/clients/[slug]` | Portal preview. Only non-internal, active clients; `jkm` and unknown slugs are a 404. |
+| `/dashboard/pipeline`, `/tasks`, `/checklist`, `/settings` | Coming soon |
+| `/dashboard/archive` | The old Tally leads view, unchanged |
+
 The full design and build order are in `reports/jkm-hq-design.md` (local, not tracked).

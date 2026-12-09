@@ -81,14 +81,14 @@ test("portal code never reaches the service-role client", () => {
 
 test("the check catches direct and indirect service-role imports", () => {
   // lib/dashboard-data.ts imports the service-role client directly, and
-  // app/dashboard/page.tsx reaches it through lib/dashboard-data.ts.
+  // app/dashboard/archive/page.tsx reaches it through lib/dashboard-data.ts.
   const direct = findServiceRoleImports([join(root, "lib", "dashboard-data.ts")]);
   assert.ok(direct.some((v) => v === "lib/dashboard-data.ts -> lib/supabase.ts"), direct.join("\n"));
   assert.ok(direct.some((v) => v.includes("uses getSupabaseAdmin")), direct.join("\n"));
 
-  const indirect = findServiceRoleImports([join(root, "app", "dashboard", "page.tsx")]);
+  const indirect = findServiceRoleImports([join(root, "app", "dashboard", "archive", "page.tsx")]);
   assert.ok(
-    indirect.some((v) => v === "app/dashboard/page.tsx -> lib/dashboard-data.ts -> lib/supabase.ts"),
+    indirect.some((v) => v === "app/dashboard/archive/page.tsx -> lib/dashboard-data.ts -> lib/supabase.ts"),
     indirect.join("\n"),
   );
 });

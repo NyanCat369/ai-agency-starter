@@ -5,6 +5,7 @@ import "server-only";
 // requireDashboardUser() first. Deliberately not a lib/portal-* module: portal
 // code must never reach the service-role client (tests/portal-isolation.test.ts).
 
+import { notFound } from "next/navigation";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CLIENT_SLUG, INTERNAL_CLIENT_SLUG } from "@/lib/admin-clients";
@@ -47,6 +48,28 @@ export async function loadActiveClients(db: Pick<SupabaseClient, "from">): Promi
 export function resolveSelectedClient(value: unknown, clients: (ClientOption & { internal?: boolean })[]): ClientOption | null {
   if (typeof value !== "string" || !CLIENT_SLUG.test(value) || value === INTERNAL_CLIENT_SLUG) return null;
   return clients.find((c) => c.slug === value && c.internal !== true) ?? null;
+}
+
+/** Where the old /dashboard?client=<slug> URL goes: the preview for a listed slug, otherwise /dashboard. */
+export function previewPath(value: unknown, clients: ClientOption[], range?: unknown): string {
+  const client = resolveSelectedClient(value, clients);
+  if (!client) return "/dashboard";
+  const keepRange = range === "7" || range === "30" ? `?range=${range}` : "";
+  return `/dashboard/clients/${client.slug}${keepRange}`;
+}
+
+/**
+ * The client for /dashboard/clients/[slug], resolved only against the
+ * non-internal client list; anything else (including "jkm") is a 404.
+ */
+export async function requirePreviewClient(
+  slug: unknown,
+  deps: { requireAdmin: () => Promise<unknown>; list: () => Promise<ClientOption[]> } = { requireAdmin: requireDashboardUser, list: getActiveClients },
+): Promise<ClientOption> {
+  await deps.requireAdmin();
+  const client = resolveSelectedClient(slug, await deps.list());
+  if (!client) notFound();
+  return client;
 }
 
 export async function getClientStatsForAdmin(clientId: string, range: PortalRange): Promise<PortalStats> {
