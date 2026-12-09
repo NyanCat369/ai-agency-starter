@@ -1,16 +1,23 @@
 "use client";
 
-import { useActionState, useState, type FormEvent } from "react";
+import { useActionState, type FormEvent } from "react";
 import type { AdminActionState } from "@/lib/admin-clients";
+import type { BillingRow } from "@/lib/hq-data";
+import type { HqActionState } from "@/lib/hq-actions";
+import { ACCOUNT_STATUSES, CURRENCIES, DEFAULT_MIN_TERM_MONTHS } from "@/lib/hq-money";
 import {
   addMemberAction,
   createClientAction,
   removeMemberAction,
   rotateSyncTokenAction,
+  saveClientAccountAction,
   setClientActiveAction,
 } from "./actions";
+import { DateInput } from "../date-input";
+import { TokenNotice } from "../token-notice";
 
 const IDLE: AdminActionState = { status: "idle" };
+const HQ_IDLE: HqActionState = { status: "idle" };
 
 const input =
   "block w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-teal-500 focus:outline-none";
@@ -117,7 +124,6 @@ export function RemoveMemberForm({ clientId, userId, email }: { clientId: string
 
 export function RotateTokenForm({ clientId, clientName, hasToken }: { clientId: string; clientName: string; hasToken: boolean }) {
   const [state, action, pending] = useActionState(rotateSyncTokenAction, IDLE);
-  const [copied, setCopied] = useState(false);
   const token = state.status === "ok" ? state.token : undefined;
 
   return (
@@ -136,29 +142,97 @@ export function RotateTokenForm({ clientId, clientName, hasToken }: { clientId: 
         </button>
       </form>
       <Result state={state} />
-      {token && (
-        <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-          <p className="font-medium text-amber-200">Copy this token now. It won&apos;t be shown again.</p>
-          <p className="mt-1 text-amber-100/70">Only a hash is stored. If you lose it, rotate again.</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="break-all rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100">{token}</code>
-            <button
-              type="button"
-              className={button}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(token);
-                  setCopied(true);
-                } catch {
-                  setCopied(false);
-                }
-              }}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        </div>
-      )}
+      {token && <TokenNotice token={token} />}
     </div>
+  );
+}
+
+const STATUS_LABELS: Record<(typeof ACCOUNT_STATUSES)[number], string> = {
+  onboarding: "Onboarding",
+  active: "Active",
+  paused: "Paused",
+  notice: "On notice",
+  ended: "Ended",
+};
+
+/** The client's billing row (hq_client_accounts). Amounts are in the chosen currency. */
+export function BillingForm({ clientId, account }: { clientId: string; account: BillingRow["account"] }) {
+  const [state, action, pending] = useActionState(saveClientAccountAction, HQ_IDLE);
+  // After an error, show what was typed rather than the stored values.
+  const typed = state.status === "error" ? state.values : undefined;
+  const value = (key: string, stored: string | null | undefined) => typed?.[key] ?? stored ?? "";
+  const money = `${input} font-mono tabular-nums`;
+
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <input type="hidden" name="clientId" value={clientId} />
+      <label className="text-sm text-zinc-400 sm:col-span-2">
+        Plan
+        <input name="plan" maxLength={120} defaultValue={value("plan", account?.plan)} placeholder="Growth" className={`mt-1 ${input}`} />
+      </label>
+      <label className="text-sm text-zinc-400">
+        Status
+        <select name="status" defaultValue={value("status", account?.status ?? "onboarding")} className={`mt-1 ${input}`}>
+          {ACCOUNT_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm text-zinc-400">
+        Currency
+        <select name="currency" defaultValue={value("currency", account?.currency ?? "GBP")} className={`mt-1 ${input}`}>
+          {CURRENCIES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm text-zinc-400">
+        Monthly fee
+        <input name="monthlyFee" required inputMode="decimal" pattern="\d{1,8}(\.\d{1,2})?" defaultValue={value("monthlyFee", account?.monthlyFee?.toString())} placeholder="1500.00" className={`mt-1 ${money}`} />
+      </label>
+      <label className="text-sm text-zinc-400">
+        Setup fee
+        <input name="setupFee" inputMode="decimal" pattern="\d{1,8}(\.\d{1,2})?" defaultValue={value("setupFee", account?.setupFee?.toString())} placeholder="0.00" className={`mt-1 ${money}`} />
+      </label>
+      <label className="text-sm text-zinc-400">
+        Setup fee due
+        <DateInput name="setupFeeDueOn" typed={typed?.setupFeeDueOn} stored={account?.setupFeeDueOn} className={`mt-1 ${input}`} />
+      </label>
+      <label className="text-sm text-zinc-400">
+        Setup fee paid
+        <DateInput name="setupFeePaidOn" typed={typed?.setupFeePaidOn} stored={account?.setupFeePaidOn} className={`mt-1 ${input}`} />
+      </label>
+      <label className="text-sm text-zinc-400">
+        Start date
+        <DateInput name="startDate" typed={typed?.startDate} stored={account?.startDate} className={`mt-1 ${input}`} />
+      </label>
+      <label className="text-sm text-zinc-400">
+        Minimum term ends
+        <DateInput name="minTermEnd" typed={typed?.minTermEnd} stored={account?.minTermEnd} className={`mt-1 ${input}`} />
+        <span className="mt-1 block text-xs text-zinc-500">Empty: start + {DEFAULT_MIN_TERM_MONTHS} months</span>
+      </label>
+      <label className="text-sm text-zinc-400">
+        Ends on
+        <DateInput name="endsOn" typed={typed?.endsOn} stored={account?.endsOn} className={`mt-1 ${input}`} />
+      </label>
+      <label className="text-sm text-zinc-400 sm:col-span-2 lg:col-span-4">
+        Notes
+        <textarea name="notes" rows={2} maxLength={4000} defaultValue={value("notes", account?.notes)} className={`mt-1 ${input}`} />
+      </label>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
+        <button type="submit" disabled={pending} className={button}>
+          {pending ? "Saving…" : account ? "Save billing" : "Add billing"}
+        </button>
+        {state.status !== "idle" && (
+          <p role={state.status === "error" ? "alert" : "status"} className={`text-sm ${state.status === "error" ? "text-rose-300" : "text-teal-300"}`}>
+            {state.message}
+          </p>
+        )}
+      </div>
+    </form>
   );
 }

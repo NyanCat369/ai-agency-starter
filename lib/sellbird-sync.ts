@@ -12,6 +12,10 @@ import "server-only";
 // - Both limits fail closed: if the limiter's store is down, nothing syncs.
 // - The writes aren't one transaction. Each is idempotent, so a failed sync
 //   is put right by the next one.
+// - "inbox" (replies waiting, for JKM HQ) is accepted ONLY when the token's
+//   client is JKM's internal client: then it is validated (400 if bad) and
+//   upserted into hq_inbox_snapshot. For any other client it is ignored
+//   completely: not validated, not written, no error.
 //
 // Side effects are passed in so this can be tested without a request.
 
@@ -76,8 +80,26 @@ export function syncPayloadSchema(today: string) {
       .array(Meeting)
       .max(SYNC_MAX_MEETINGS)
       .refine((ms) => new Set(ms.map((m) => m.source_id)).size === ms.length, "duplicate source_id"),
+    // Checked with inboxSchema only for the internal client; see handleSellbirdSync.
+    inbox: z.unknown().optional(),
   });
 }
+
+/** Replies waiting in JKM's own Sellbird: a count and one timestamp, nothing else. */
+export function inboxSchema(now: Date) {
+  const latest = now.getTime() + 5 * 60_000; // allow a little clock skew
+  return z
+    .object({
+      waiting: Count,
+      oldest_waiting_at: z.iso
+        .datetime({ offset: true })
+        .refine((s) => Date.parse(s) <= latest, "in the future")
+        .nullable(),
+    })
+    .strict();
+}
+
+export type InboxSnapshot = z.infer<ReturnType<typeof inboxSchema>>;
 
 export type SyncPayload = z.infer<ReturnType<typeof syncPayloadSchema>>;
 
@@ -169,13 +191,46 @@ export async function handleSellbirdSync(req: Request, deps: SyncDeps): Promise<
     return json({ error: "Invalid payload", issues }, 400);
   }
 
+  // The inbox snapshot belongs to JKM's internal client only. The flag is read
+  // from the database for the token's client, never from the body.
+  let inbox: InboxSnapshot | null = null;
+  if (parsed.data.inbox !== undefined) {
+    const { data: owner, error: ownerError } = await db.from("clients").select("internal").eq("id", clientId.data).maybeSingle();
+    if (ownerError) {
+      logError("sync: client lookup failed", ownerError);
+      return json({ error: "Internal error" }, 500);
+    }
+    if ((owner as { internal?: unknown } | null)?.internal === true) {
+      const checked = inboxSchema(now).safeParse(parsed.data.inbox);
+      if (!checked.success) {
+        const issues = checked.error.issues.slice(0, 20).map((i) => ({ path: ["inbox", ...i.path].join("."), message: i.message }));
+        return json({ error: "Invalid payload", issues }, 400);
+      }
+      inbox = checked.data;
+    }
+  }
+
   try {
     await writeSync(db, clientId.data, parsed.data, now);
+    if (inbox) await writeInbox(db, clientId.data, inbox, now);
   } catch (err) {
     logError("sync: write failed", err);
     return json({ error: "Internal error" }, 500);
   }
-  return json({ ok: true, days: parsed.data.days.length, meetings: parsed.data.meetings.length }, 200);
+  return json({ ok: true, days: parsed.data.days.length, meetings: parsed.data.meetings.length, ...(inbox ? { inbox: true } : {}) }, 200);
+}
+
+/** Upserts JKM's replies-waiting snapshot. Only called for the internal client. */
+export async function writeInbox(db: Pick<SupabaseClient, "from">, clientId: string, inbox: InboxSnapshot, now: Date) {
+  await check(
+    "inbox upsert",
+    db
+      .from("hq_inbox_snapshot")
+      .upsert(
+        { client_id: clientId, waiting: inbox.waiting, oldest_waiting_at: inbox.oldest_waiting_at, synced_at: now.toISOString() },
+        { onConflict: "client_id" },
+      ),
+  );
 }
 
 async function check<T extends { error: unknown }>(step: string, query: PromiseLike<T>): Promise<T> {

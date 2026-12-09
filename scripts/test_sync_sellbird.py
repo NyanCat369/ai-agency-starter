@@ -32,7 +32,7 @@ CREATE TABLE conversations (id TEXT PRIMARY KEY, prospect_id TEXT, campaign_id T
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE actions (id TEXT PRIMARY KEY, action_type TEXT, agent TEXT, details_json TEXT DEFAULT '{}',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE outbox (id TEXT PRIMARY KEY, prospect_id TEXT DEFAULT '', kind TEXT DEFAULT 'sequence',
+CREATE TABLE outbox (id TEXT PRIMARY KEY, prospect_id TEXT DEFAULT '', conversation_id TEXT DEFAULT '', kind TEXT DEFAULT 'sequence',
   to_email TEXT DEFAULT '', subject TEXT DEFAULT '', body TEXT DEFAULT '', status TEXT DEFAULT 'pending_review',
   sent_at TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT DEFAULT '', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
@@ -81,6 +81,52 @@ def build_db(path: Path, slug: str | None = "test-msp") -> None:
           (mid, pid, starts, created))
     if slug is not None:
         q("INSERT INTO settings (key, value) VALUES ('jkm_client_slug', ?)", (slug,))
+    db.commit()
+    db.close()
+
+
+INBOX_SECRETS = ("lee@initech.example", "SECRET INBOX REPLY", "SECRET DRAFT", "SECRET ANSWER")
+
+
+def msg(sender: str, at: str, content: str = "SECRET INBOX REPLY") -> dict:
+    """A thread message as Sellbird stores it (models/conversation.py Message)."""
+    return {"sender": sender, "content": content, "timestamp": at}
+
+
+def add_inbox_rows(path: Path) -> None:
+    """Conversations for the inbox count, dated outside the 35-day stats window."""
+    db = sqlite3.connect(path)
+    q = db.execute
+    rows = [
+        # Waiting: their reply, nothing back.
+        ("w-noanswer", "open", "interested", [msg("sellbird", "2026-09-01T09:00:00", "SECRET ANSWER"), msg("prospect", "2026-12-05T09:30:00.123456")]),
+        # Waiting: their reply, our draft still pending approval in the outbox.
+        ("w-draft", "open", "question", [msg("prospect", "2026-12-06T08:00:00")]),
+        # Waiting: they wrote twice since our last message; waiting since the first.
+        ("w-twice", "needs_human", "objection", [msg("sellbird", "2026-09-01T09:00:00", "SECRET ANSWER"), msg("prospect", "2026-12-04T07:00:00"), msg("prospect", "2026-12-06T07:00:00")]),
+        # Answered: our reply is in the thread.
+        ("a-thread", "open", "interested", [msg("prospect", "2026-12-01T10:00:00"), msg("sellbird", "2026-12-01T11:00:00", "SECRET ANSWER")]),
+        # Answered: sent from the outbox after their message, though the thread append failed.
+        ("a-outbox", "open", "question", [msg("prospect", "2026-12-02T10:00:00")]),
+        # Answered by the old sender name from before the rename.
+        ("a-harvey", "open", "question", [msg("prospect", "2026-12-02T10:00:00"), msg("harvey", "2026-12-02T11:00:00", "SECRET ANSWER")]),
+        # Not waiting: closed (opt-out / not interested / closed by hand).
+        ("c-closed", "closed", "unsubscribe", [msg("prospect", "2026-11-01T10:00:00")]),
+        # Not a reply: an inbound form lead.
+        ("n-lead", "open", "new_lead", [msg("prospect", "2026-11-01T10:00:00")]),
+    ]
+    for cid, status, intent, thread in rows:
+        q("INSERT INTO conversations (id, prospect_id, thread_json, intent, status, created_at) VALUES (?, 'p2', ?, ?, ?, '2026-08-01 10:00:00')",
+          (cid, json.dumps(thread), intent, status))
+    q("INSERT INTO conversations (id, prospect_id, thread_json, intent, status, created_at) VALUES ('x-corrupt', 'p2', '{not json', 'question', 'open', '2026-08-01 10:00:00')")
+    # The pending draft for w-draft, and a sent reply for a-outbox (after their message).
+    q("INSERT INTO outbox (id, prospect_id, conversation_id, kind, to_email, subject, body, status, sent_at) VALUES "
+      "('ob-draft', 'p2', 'w-draft', 'reply', 'lee@initech.example', 'Re: hi', 'SECRET DRAFT', 'pending_review', NULL)")
+    q("INSERT INTO outbox (id, prospect_id, conversation_id, kind, to_email, subject, body, status, sent_at) VALUES "
+      "('ob-sent', 'p2', 'a-outbox', 'reply', 'lee@initech.example', 'Re: hi', 'SECRET ANSWER', 'sent', '2026-12-02T12:00:00')")
+    # A sent reply from BEFORE w-noanswer's latest message doesn't answer it.
+    q("INSERT INTO outbox (id, prospect_id, conversation_id, kind, to_email, subject, body, status, sent_at) VALUES "
+      "('ob-old', 'p2', 'w-noanswer', 'reply', 'lee@initech.example', 'Re: hi', 'SECRET ANSWER', 'sent', '2026-09-01T09:00:00')")
     db.commit()
     db.close()
 
@@ -197,3 +243,76 @@ class SyncSellbirdTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InboxTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "sellbird.db"
+        build_db(self.path, "jkm")
+        add_inbox_rows(self.path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def payload(self, include_inbox=True):
+        conn = sync.open_readonly(str(self.path))
+        try:
+            sync.check_database(conn, "jkm")
+            return sync.build_payload(conn, NOW, include_inbox=include_inbox)
+        finally:
+            conn.close()
+
+    def test_waiting_counts_unanswered_replies_including_pending_drafts(self):
+        # w-noanswer, w-draft (draft pending approval) and w-twice wait; everything else doesn't.
+        self.assertEqual(self.payload()["inbox"], {"waiting": 3, "oldest_waiting_at": "2026-12-04T07:00:00Z"})
+
+    def test_answered_closed_and_inbound_leads_do_not_count(self):
+        conn = sync.open_readonly(str(self.path))
+        try:
+            base = sync.inbox(conn)
+        finally:
+            conn.close()
+        # Answer w-twice (the oldest): it stops counting, and the oldest moves on to w-noanswer.
+        db = sqlite3.connect(self.path)
+        db.execute("UPDATE conversations SET thread_json = ? WHERE id = 'w-twice'",
+                   (json.dumps([msg("prospect", "2026-12-04T07:00:00"), msg("sellbird", "2026-12-06T09:00:00", "SECRET ANSWER")]),))
+        db.commit()
+        db.close()
+        conn = sync.open_readonly(str(self.path))
+        try:
+            after = sync.inbox(conn)
+        finally:
+            conn.close()
+        self.assertEqual(base["waiting"], 3)
+        self.assertEqual(after, {"waiting": 2, "oldest_waiting_at": "2026-12-05T09:30:00Z"})
+
+    def test_nothing_waiting_is_zero_and_null(self):
+        db = sqlite3.connect(self.path)
+        db.execute("UPDATE conversations SET status = 'closed'")
+        db.commit()
+        db.close()
+        self.assertEqual(self.payload()["inbox"], {"waiting": 0, "oldest_waiting_at": None})
+
+    def test_inbox_is_only_counts_and_one_timestamp_no_text_or_addresses(self):
+        payload = self.payload()
+        self.assertEqual(set(payload["inbox"]), {"waiting", "oldest_waiting_at"})
+        text = json.dumps(payload)
+        self.assertNotIn("@", text)
+        for secret in SECRET_TEXTS + INBOX_SECRETS:
+            self.assertNotIn(secret, text)
+
+    def test_inbox_is_sent_only_for_jkm(self):
+        self.assertNotIn("inbox", self.payload(include_inbox=False))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(sync.main(["--db", str(self.path), "--client", "jkm", "--dry-run"]), 0)
+        self.assertIn("inbox", json.loads(out.getvalue()))
+
+        other = Path(self.tmp.name) / "client.db"
+        build_db(other, "test-msp")
+        add_inbox_rows(other)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(sync.main(["--db", str(other), "--client", "test-msp", "--dry-run"]), 0)
+        self.assertNotIn("inbox", json.loads(out.getvalue()))

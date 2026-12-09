@@ -8,6 +8,7 @@ import {
   generateSyncToken,
   hashSyncToken,
   removeClientMember,
+  rotateInternalSyncToken,
   rotateSyncToken,
   setClientActive,
   type AdminDeps,
@@ -141,8 +142,10 @@ test("the Server Actions use requireDashboardUser and the service-role client, n
   assert.match(source, /^"use server";/);
   assert.match(source, /const ADMIN: AdminDeps = \{ requireAdmin: requireDashboardUser, db: getSupabaseAdmin \};/);
   const exported = [...source.matchAll(/export async function (\w+)\(/g)].map((m) => m[1]);
-  assert.deepEqual(exported, ["createClientAction", "setClientActiveAction", "addMemberAction", "removeMemberAction", "rotateSyncTokenAction"]);
+  assert.deepEqual(exported, ["createClientAction", "setClientActiveAction", "addMemberAction", "removeMemberAction", "rotateSyncTokenAction", "saveClientAccountAction"]);
   assert.equal((source.match(/\(ADMIN, form\)/g) ?? []).length, 5);
+  assert.match(source, /const HQ: HqActionDeps = \{ requireAdmin: requireDashboardUser, db: getSupabaseAdmin \};/);
+  assert.equal((source.match(/\(HQ, form\)/g) ?? []).length, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -442,6 +445,74 @@ test("rotate token: JKM's internal client gets no token here", async () => {
   assert.ok(!fake.queries.some((q) => q.op === "upsert"));
 });
 
+// ---------------------------------------------------------------------------
+// JKM's internal sync token (Settings)
+// ---------------------------------------------------------------------------
+test("internal token: a non-admin is refused before the service-role client is created", async () => {
+  const fake = fakeDb(() => {
+    throw new Error("must not query");
+  });
+  const { d, dbCalls } = deps(fake, {
+    requireAdmin: async () => {
+      throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login?error=forbidden;307;" });
+    },
+  });
+  await assert.rejects(rotateInternalSyncToken(d), { message: "NEXT_REDIRECT" });
+  assert.equal(dbCalls(), 0);
+  assert.deepEqual(fake.queries, []);
+});
+
+test("internal token: its first statement is the admin check", () => {
+  const source = readFileSync(new URL("../lib/admin-clients.ts", import.meta.url), "utf8");
+  assert.match(source, /export async function rotateInternalSyncToken\(deps: AdminDeps\): Promise<AdminActionState> \{\n  await deps\.requireAdmin\(\);/);
+});
+
+test("internal token: looks up only the internal jkm client and stores only the hash", async () => {
+  const fake = fakeDb((q) => (clientFound(q) ? { data: { id: JKM, internal: true }, error: null } : none));
+  const token = "internal-token-0123456789abcdefghijklmnopq";
+  const result = await rotateInternalSyncToken(deps(fake, { newToken: () => token }).d);
+  assert.equal(result.status, "ok");
+  assert.equal((result as { token?: string }).token, token);
+
+  assert.deepEqual(fake.queries[0], { table: "clients", op: "select", filters: [["slug", "jkm"], ["internal", true]] });
+  const upsert = fake.queries.find((q) => q.op === "upsert");
+  assert.equal(upsert?.table, "client_sync_tokens");
+  const payload = upsert?.payload as Record<string, unknown>;
+  assert.equal(payload.client_id, JKM);
+  assert.equal(payload.token_hash, createHash("sha256").update(token).digest("hex"));
+  assert.equal(payload.last_used_at, null);
+  assert.ok(!JSON.stringify(fake.queries).includes(token), "the plain token must never be sent to the database");
+});
+
+test("internal token: a client that is not internal gets no token", async () => {
+  for (const row of [{ id: CLIENT_A, internal: false }, { id: CLIENT_A }, null, { id: "not-a-uuid", internal: true }]) {
+    const fake = fakeDb((q) => (clientFound(q) ? { data: row, error: null } : none));
+    const result = await rotateInternalSyncToken(deps(fake, { newToken: () => "never-used-token-0123456789abcdefghijklmn" }).d);
+    assert.deepEqual(result, { status: "error", message: "There is no internal JKM client. Run migration 002 first." }, JSON.stringify(row));
+    assert.ok(!fake.queries.some((q) => q.op === "upsert"), JSON.stringify(row));
+  }
+});
+
+test("internal token: a failed lookup stores nothing", async () => {
+  const fake = fakeDb((q) => (clientFound(q) ? { data: null, error: { message: "boom" } } : none));
+  const result = await rotateInternalSyncToken(deps(fake).d);
+  assert.equal(result.status, "error");
+  assert.ok(!fake.queries.some((q) => q.op === "upsert"));
+});
+
+test("internal token: the client page's rotateSyncToken still refuses the internal client", async () => {
+  const fake = fakeDb((q) => (clientFound(q) ? { data: { id: JKM, internal: true }, error: null } : none));
+  assert.equal((await rotateSyncToken(deps(fake).d, form({ clientId: JKM }))).status, "error");
+  assert.ok(!fake.queries.some((q) => q.op === "upsert"));
+});
+
+test("internal token: the Settings action uses requireDashboardUser and the service-role client", () => {
+  const source = readFileSync(new URL("../app/dashboard/settings/actions.ts", import.meta.url), "utf8");
+  assert.match(source, /^"use server";/);
+  assert.match(source, /const ADMIN: AdminDeps = \{ requireAdmin: requireDashboardUser, db: getSupabaseAdmin \};/);
+  assert.match(source, /rotateInternalSyncToken\(ADMIN\)/);
+});
+
 test("generated tokens are 32 random bytes, base64url, and differ each time", () => {
   const a = generateSyncToken();
   const b = generateSyncToken();
@@ -537,13 +608,38 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
     for (const k of ENV_KEYS) delete process.env[k];
     Object.assign(process.env, { SUPABASE_URL: "https://example-project.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_not_a_real_key" });
     const actions = await import("../app/dashboard/clients/actions.ts");
+    const settings = await import("../app/dashboard/settings/actions.ts");
     const loaders = await import("../lib/admin-portal-data.ts");
+    const hq = await import("../lib/hq-data.ts");
+    const tasks = await import("../app/dashboard/tasks/actions.ts");
+    const checklist = await import("../app/dashboard/checklist/actions.ts");
+    const pipeline = await import("../app/dashboard/pipeline/actions.ts");
     const calls: [string, Promise<unknown>][] = [
       ["createClientAction", actions.createClientAction({ status: "idle" }, form({ name: "Acme", slug: "acme" }))],
       ["setClientActiveAction", actions.setClientActiveAction({ status: "idle" }, form({ clientId: CLIENT_A, active: "false" }))],
       ["addMemberAction", actions.addMemberAction({ status: "idle" }, form({ clientId: CLIENT_A, email: "x@y.example" }))],
       ["removeMemberAction", actions.removeMemberAction({ status: "idle" }, form({ clientId: CLIENT_A, userId: USER }))],
       ["rotateSyncTokenAction", actions.rotateSyncTokenAction({ status: "idle" }, form({ clientId: CLIENT_A }))],
+      ["rotateInternalSyncTokenAction", settings.rotateInternalSyncTokenAction()],
+      ["getOutreachStats", hq.getOutreachStats(30)],
+      ["getInternalSyncStatus", hq.getInternalSyncStatus()],
+      ["saveFxRatesAction", settings.saveFxRatesAction({ status: "idle" }, form({ usd: "0.92", gbp: "1.17" }))],
+      ["saveClientAccountAction", actions.saveClientAccountAction({ status: "idle" }, form({ clientId: CLIENT_A, monthlyFee: "1", currency: "EUR", status: "active" }))],
+      ["getFxRates", hq.getFxRates()],
+      ["getBillingOverview", hq.getBillingOverview()],
+      ["getTasks", hq.getTasks()],
+      ["getChecklist", hq.getChecklist()],
+      ["getPipeline", hq.getPipeline()],
+      ["getNeedsYou", hq.getNeedsYou()],
+      ["saveProspectAction", pipeline.saveProspectAction({ status: "idle" }, form({ company: "Acme", source: "outreach", stage: "replied", currency: "USD" }))],
+      ["setProspectStageAction", pipeline.setProspectStageAction({ status: "idle" }, form({ id: CLIENT_A, stage: "call_held" }))],
+      ["addProspectFromMeetingAction", pipeline.addProspectFromMeetingAction({ status: "idle" }, form({ meetingId: CLIENT_A }))],
+      ["deleteProspectAction", pipeline.deleteProspectAction({ status: "idle" }, form({ id: CLIENT_A }))],
+      ["addTaskAction", tasks.addTaskAction({ status: "idle" }, form({ title: "x" }))],
+      ["updateTaskAction", tasks.updateTaskAction({ status: "idle" }, form({ id: CLIENT_A, title: "x" }))],
+      ["setTaskDoneAction", tasks.setTaskDoneAction({ status: "idle" }, form({ id: CLIENT_A, done: "true" }))],
+      ["deleteTaskAction", tasks.deleteTaskAction({ status: "idle" }, form({ id: CLIENT_A }))],
+      ["saveChecklistItemAction", checklist.saveChecklistItemAction({ status: "idle" }, form({ key: "domain" }))],
       ["getActiveClients", loaders.getActiveClients()],
       ["getClientsForAdmin", loaders.getClientsForAdmin()],
       ["getClientStatsForAdmin", loaders.getClientStatsForAdmin(CLIENT_A, 30)],

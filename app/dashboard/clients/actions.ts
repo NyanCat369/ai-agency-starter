@@ -10,6 +10,7 @@ import {
   type AdminActionState,
   type AdminDeps,
 } from "@/lib/admin-clients";
+import { saveClientAccount, type HqActionDeps, type HqActionState } from "@/lib/hq-actions";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireDashboardUser } from "@/lib/supabase-auth";
 
@@ -17,6 +18,7 @@ import { requireDashboardUser } from "@/lib/supabase-auth";
 // then creates the service-role client (see lib/admin-clients.ts). A page-level
 // check doesn't protect actions, which can be called directly.
 const ADMIN: AdminDeps = { requireAdmin: requireDashboardUser, db: getSupabaseAdmin };
+const HQ: HqActionDeps = { requireAdmin: requireDashboardUser, db: getSupabaseAdmin };
 
 function done(result: AdminActionState): AdminActionState {
   if (result.status === "ok") revalidatePath("/dashboard/clients");
@@ -41,4 +43,13 @@ export async function removeMemberAction(_prev: AdminActionState, form: FormData
 
 export async function rotateSyncTokenAction(_prev: AdminActionState, form: FormData): Promise<AdminActionState> {
   return done(await rotateSyncToken(ADMIN, form));
+}
+
+export async function saveClientAccountAction(_prev: HqActionState, form: FormData): Promise<HqActionState> {
+  const result = await saveClientAccount(HQ, form);
+  if (result.status === "ok") {
+    revalidatePath("/dashboard/clients");
+    revalidatePath("/dashboard");
+  }
+  return result;
 }
