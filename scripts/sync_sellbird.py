@@ -13,6 +13,9 @@ Usage:
   days plus every upcoming one. The portal replaces its copy of that window.
 - Only counts, dates, company and contact names and meeting status are sent:
   never an email address, an email body, reply text or a note.
+- For JKM's own database (--client jkm) it also sends "inbox": how many
+  prospect replies are waiting for an answer and since when (a count and one
+  timestamp). Other clients' syncs never include it.
 - --dry-run prints the payload and sends nothing (no token or URL needed).
 
 Python 3.11+, standard library only.
@@ -53,6 +56,30 @@ PORTAL_STATUSES = {"booked", "held", "no_show", "cancelled", "rescheduled"}
 STATUS_ALIASES = {"canceled": "cancelled", "noshow": "no_show", "no-show": "no_show"}
 
 REQUIRED_TABLES = ("settings", "outbox", "conversations", "meetings", "prospects", "suppressions", "actions")
+
+# JKM's own Sellbird (the portal's internal client); only its sync carries "inbox".
+INTERNAL_CLIENT = "jkm"
+
+# Replies waiting (sellbird/models/conversation.py, agents/handler.py, agents/sender.py):
+# - a conversation's thread_json is a list of messages; sender "prospect" is
+#   them, anything else ("sellbird", or "harvey" from before the rename) is us;
+# - an answer is appended to the thread only once it is sent, so a reply whose
+#   draft is still pending approval in the outbox ends with their message:
+#   it is waiting, as it should be;
+# - a sent outbox reply (kind 'reply', status 'sent') for the conversation
+#   after their last message also counts as answered, in case the thread
+#   append failed;
+# - closed conversations (opt-outs, "not interested", or closed by hand) need
+#   no answer; inbound form leads (intent 'new_lead') aren't replies.
+INBOX_SQL = (
+    "SELECT id, thread_json, created_at FROM conversations "
+    "WHERE COALESCE(status, '') != 'closed' AND COALESCE(intent, '') != 'new_lead'"
+)
+SENT_REPLIES_SQL = (
+    "SELECT conversation_id, MAX(sent_at) FROM outbox "
+    "WHERE kind = 'reply' AND status = 'sent' AND COALESCE(conversation_id, '') != '' "
+    "GROUP BY conversation_id"
+)
 
 DAILY_SQL = {
     "sent": "SELECT date(sent_at) AS d, COUNT(*) FROM outbox "
@@ -169,8 +196,43 @@ def meetings(conn: sqlite3.Connection, now: datetime) -> list[dict]:
     return out
 
 
-def build_payload(conn: sqlite3.Connection, now: datetime) -> dict:
+def inbox(conn: sqlite3.Connection) -> dict:
+    """Prospect replies with nothing sent back yet, and since when the oldest has waited.
+
+    Only the senders and timestamps of thread messages are read; no message
+    text or address leaves this function.
+    """
+    sent_replies = {cid: _parse_utc(at) for cid, at in conn.execute(SENT_REPLIES_SQL)}
+    waiting = 0
+    oldest: datetime | None = None
+    for convo_id, thread_json, created_at in conn.execute(INBOX_SQL):
+        try:
+            thread = json.loads(thread_json or "[]")
+        except (TypeError, ValueError):
+            continue
+        messages = [m for m in thread if isinstance(m, dict)] if isinstance(thread, list) else []
+        if not messages or messages[-1].get("sender") != "prospect":
+            continue
+        # They may have written several times since our last message: they have
+        # been waiting since the first of those.
+        first = len(messages) - 1
+        while first > 0 and messages[first - 1].get("sender") == "prospect":
+            first -= 1
+        since = _parse_utc(messages[first].get("timestamp")) or _parse_utc(created_at)
+        answered_at = sent_replies.get(convo_id)
+        last_theirs = _parse_utc(messages[-1].get("timestamp"))
+        if answered_at and last_theirs and answered_at >= last_theirs:
+            continue
+        waiting += 1
+        if since and (oldest is None or since < oldest):
+            oldest = since
+    return {"waiting": waiting, "oldest_waiting_at": _iso(oldest) if oldest else None}
+
+
+def build_payload(conn: sqlite3.Connection, now: datetime, include_inbox: bool = False) -> dict:
     payload = {"days": daily_stats(conn, now.date()), "meetings": meetings(conn, now)}
+    if include_inbox:
+        payload["inbox"] = inbox(conn)
     if EMAIL.search(json.dumps(payload)):
         raise SyncError("The payload contains something that looks like an email address. Nothing was sent.")
     return payload
@@ -221,6 +283,12 @@ def summary(payload: dict) -> str:
         f"{len(payload['days'])} days ({first} to {last}): "
         + ", ".join(f"{k} {v}" for k, v in totals.items())
         + f"\n{len(payload['meetings'])} meetings ({upcoming} upcoming)"
+        + (
+            f"\nInbox: {payload['inbox']['waiting']} waiting"
+            + (f", oldest since {payload['inbox']['oldest_waiting_at']}" if payload["inbox"]["oldest_waiting_at"] else "")
+            if "inbox" in payload
+            else ""
+        )
     )
 
 
@@ -244,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
         conn = open_readonly(args.db)
         try:
             check_database(conn, args.client)
-            payload = build_payload(conn, datetime.now(timezone.utc))
+            payload = build_payload(conn, datetime.now(timezone.utc), include_inbox=args.client == INTERNAL_CLIENT)
         finally:
             conn.close()
     except (SyncError, sqlite3.Error) as e:

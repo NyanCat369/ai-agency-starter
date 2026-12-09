@@ -81,13 +81,34 @@ HQ date **inputs** are text fields (`dd.mm.yyyy`), not the browser's date picker
 - **Today → Pipeline**: open pipeline per month ≈ € (monthly values of replied … proposal sent, converted with the FX rates; "rate missing" if needed), counts per stage, and the next 5 actions by date (overdue red).
 - **Tasks**: the prospect picker lists open prospects only.
 
+## Needs you and the inbox sync (step 8)
+
+**Replies waiting** come from JKM's own Sellbird through the existing sync. For `--client jkm` only, `scripts/sync_sellbird.py` adds `"inbox": {"waiting": <int>, "oldest_waiting_at": <iso or null>}`: a count and one timestamp, never text or addresses. The definition, from Sellbird's schema (`models/conversation.py`, `agents/handler.py`, `agents/sender.py`):
+
+- a conversation's `thread_json` is a list of messages; `sender` `"prospect"` is them, anything else is us;
+- **waiting** = the last message is theirs. Sellbird appends an answer to the thread only once it is sent, so a reply whose draft is still pending approval in the outbox **counts as waiting**;
+- a sent outbox reply (`kind = 'reply'`, `status = 'sent'`) for the conversation after their last message counts as answered (in case the thread append failed);
+- `status = 'closed'` (opt-outs, "not interested", closed by hand) and inbound form leads (`intent = 'new_lead'`) don't count;
+- `oldest_waiting_at` = the earliest unanswered message of the longest-waiting conversation.
+
+`/api/sync/sellbird` accepts `inbox` **only when the token's client is internal** (read from `clients.internal` for the token's client, never from the body): it is validated (a 400 if bad) and upserted into `hq_inbox_snapshot` with `synced_at = now`. For any other client the field is ignored completely: no validation, no write, no error.
+
+**Today → Needs you** (first section):
+
+1. **Replies waiting** (primary), "oldest 2d", "synced 5h ago" (amber after 26 hours or if never synced).
+2. **Calls today**, then **later this week** (Monday 00:00 to Monday 00:00, Ljubljana): JKM's synced meetings (internal client only) plus pipeline calls (`hq_prospects.call_at`), merged into one entry when a prospect links that meeting (synced time, the prospect's names). Cancelled and no-show meetings are left out, with their linked prospect call.
+3. **Tasks due** today or overdue (overdue red).
+4. **Overdue setup fees**: unpaid, due before today, with client and amount in its own currency.
+
+When none of these has anything: one line, "Nothing needs you right now." (with the sync note, amber if stale).
+
 ## Routes (step 2)
 
 All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Every page and the layout call `requireDashboardUser()` first (`tests/dashboard-shell.test.ts`).
 
 | Route | Content |
 |---|---|
-| `/dashboard` | Today: Needs you (step 8), Outreach (`?range=7` or `30`), Pipeline, Clients, Money, Tasks, Checklist. `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
+| `/dashboard` | Today: Needs you, Outreach (`?range=7` or `30`), Pipeline, Clients, Money, Tasks, Checklist. `?client=<slug>` redirects to the preview for a listed slug, otherwise to `/dashboard`. |
 | `/dashboard/clients` | Client management (members, sync tokens, billing) |
 | `/dashboard/clients/[slug]` | Portal preview. Only non-internal, active clients; `jkm` and unknown slugs are a 404. |
 | `/dashboard/settings` | JKM sync token (status, create/rotate, shown once) and exchange rates. |

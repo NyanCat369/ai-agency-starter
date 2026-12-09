@@ -630,6 +630,7 @@ test("the real Server Actions and admin loaders redirect before any Supabase use
       ["getTasks", hq.getTasks()],
       ["getChecklist", hq.getChecklist()],
       ["getPipeline", hq.getPipeline()],
+      ["getNeedsYou", hq.getNeedsYou()],
       ["saveProspectAction", pipeline.saveProspectAction({ status: "idle" }, form({ company: "Acme", source: "outreach", stage: "replied", currency: "USD" }))],
       ["setProspectStageAction", pipeline.setProspectStageAction({ status: "idle" }, form({ id: CLIENT_A, stage: "call_held" }))],
       ["addProspectFromMeetingAction", pipeline.addProspectFromMeetingAction({ status: "idle" }, form({ meetingId: CLIENT_A }))],

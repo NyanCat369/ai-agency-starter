@@ -121,9 +121,10 @@ test("outreach: by default it is gated by requireDashboardUser and uses the serv
 
 test("outreach: the Today page loads it through getOutreachStats with the parsed range", () => {
   const source = readFileSync(new URL("../app/dashboard/page.tsx", import.meta.url), "utf8");
-  assert.match(source, /const range = parseRange\(searchParams\.range\);\n  const \[outreach, billing, fx, tasks, checklist, pipeline\] = await Promise\.all\(\[\n    getOutreachStats\(range\),/);
-  assert.match(source, /title: "Needs you"/);
-  assert.doesNotMatch(source, /title: "Today", step/);
+  assert.match(source, /const range = parseRange\(searchParams\.range\);\n  const \[outreach, billing, fx, tasks, checklist, pipeline, needs\] = await Promise\.all\(\[\n    getOutreachStats\(range\),/);
+  // "Needs you" is the first section, and no placeholders are left.
+  assert.ok(source.indexOf("<NeedsYouSection") > 0 && source.indexOf("<NeedsYouSection") < source.indexOf("<OutreachSection"));
+  assert.doesNotMatch(source, /Placeholder|Coming in step/);
   assert.match(source, /export const metadata: Metadata = \{\n  title: "Today",/);
 });
 

@@ -26,6 +26,7 @@ import {
   type Prospect,
   type Stage,
 } from "@/lib/hq-pipeline";
+import { hqWeek, mergeCalls, type CallItem, type WeekMeeting, type WeekProspectCall } from "@/lib/hq-needs";
 import { sortDoneTasks, sortOpenTasks, type ChecklistItem, type OpenTask, type TaskItem } from "@/lib/hq-tasks";
 import { loadPortalStats, type PortalRange, type PortalStats } from "@/lib/portal-data";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -375,4 +376,65 @@ export async function getPipeline(deps: HqDeps = HQ): Promise<PipelineData> {
     unlinked: unlinkedMeetings(recent, linkedIds),
     clients: ((clients.data ?? []) as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Needs you (step 8)
+// ---------------------------------------------------------------------------
+
+export interface InboxStatus {
+  waiting: number;
+  oldestWaitingAt: string | null;
+  syncedAt: string | null;
+}
+
+export interface NeedsYouData {
+  today: string;
+  /** Null when there is no internal client or no snapshot has been synced yet. */
+  inbox: InboxStatus | null;
+  /** This Ljubljana week's calls (JKM meetings and pipeline calls, merged). */
+  calls: CallItem[];
+}
+
+/**
+ * Replies waiting and this week's calls. The snapshot and the meetings are
+ * read only for JKM's internal client, always filtered by its id.
+ */
+export async function getNeedsYou(deps: HqDeps = HQ): Promise<NeedsYouData> {
+  await deps.requireAdmin();
+  const db = deps.db();
+  const now = (deps.now ?? (() => new Date()))();
+  const week = hqWeek(now);
+
+  const [jkmId, prospectCalls] = await Promise.all([
+    internalClientId(db),
+    db.from("hq_prospects").select("id, company, contact_name, call_at, meeting_id").gte("call_at", week.start).lt("call_at", week.end),
+  ]);
+  if (prospectCalls.error) throw new Error("prospect calls lookup failed");
+
+  let inbox: InboxStatus | null = null;
+  let meetings: WeekMeeting[] = [];
+  if (jkmId) {
+    const [snapshot, weekMeetings] = await Promise.all([
+      db.from("hq_inbox_snapshot").select("waiting, oldest_waiting_at, synced_at").eq("client_id", jkmId).maybeSingle(),
+      db.from("client_meetings").select("id, company, contact_name, meeting_at, status").eq("client_id", jkmId).gte("meeting_at", week.start).lt("meeting_at", week.end),
+    ]);
+    if (snapshot.error) throw new Error("inbox snapshot lookup failed");
+    if (weekMeetings.error) throw new Error("JKM meetings lookup failed");
+    const s = snapshot.data as { waiting?: unknown; oldest_waiting_at?: unknown; synced_at?: unknown } | null;
+    if (s) inbox = { waiting: Number(s.waiting) || 0, oldestWaitingAt: asText(s.oldest_waiting_at) || null, syncedAt: asText(s.synced_at) || null };
+    meetings = ((weekMeetings.data ?? []) as Record<string, unknown>[]).flatMap((m) =>
+      typeof m.meeting_at === "string"
+        ? [{ id: String(m.id), company: asText(m.company), contactName: asText(m.contact_name), meetingAt: m.meeting_at, status: pick(MEETING_STATUSES, m.status, "booked") }]
+        : [],
+    );
+  }
+
+  const prospects: WeekProspectCall[] = ((prospectCalls.data ?? []) as Record<string, unknown>[]).flatMap((p) =>
+    typeof p.call_at === "string"
+      ? [{ id: String(p.id), company: asText(p.company), contactName: asText(p.contact_name), callAt: p.call_at, meetingId: typeof p.meeting_id === "string" ? p.meeting_id : null }]
+      : [],
+  );
+
+  return { today: hqToday(now), inbox, calls: mergeCalls(meetings, prospects, week) };
 }

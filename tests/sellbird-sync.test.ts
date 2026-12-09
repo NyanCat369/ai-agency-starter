@@ -23,8 +23,8 @@ interface Query {
 }
 type Result = { data: unknown; error: unknown };
 
-/** Knows one token (TOKEN_A -> CLIENT_A) and the given existing meetings. */
-function fakeDb(existingMeetings: { id: string; source_id: string }[] = [], fail?: string) {
+/** Knows one token (TOKEN_A -> CLIENT_A) and the given existing meetings; CLIENT_A is internal only if `internal`. */
+function fakeDb(existingMeetings: { id: string; source_id: string }[] = [], fail?: string, internal = false) {
   const queries: Query[] = [];
   const handler = (q: Query): Result => {
     if (fail && q.table === fail && q.op !== "select") return { data: null, error: { code: "XX000", message: "boom" } };
@@ -33,6 +33,7 @@ function fakeDb(existingMeetings: { id: string; source_id: string }[] = [], fail
       return { data: hash === sha256(TOKEN_A) ? { client_id: CLIENT_A, token_hash: hash } : null, error: null };
     }
     if (q.table === "client_meetings" && q.op === "select") return { data: existingMeetings, error: null };
+    if (q.table === "clients" && q.op === "select") return { data: { internal }, error: null };
     return { data: null, error: null };
   };
   const db = {
@@ -350,3 +351,87 @@ test(
     }
   }),
 );
+
+// ---------------------------------------------------------------------------
+// The inbox snapshot: JKM's internal client only
+// ---------------------------------------------------------------------------
+const INBOX = { waiting: 3, oldest_waiting_at: "2026-12-05T09:30:00Z" };
+
+test("inbox: the internal client's snapshot is upserted with synced_at = now", async () => {
+  const fake = fakeDb([], undefined, true);
+  const res = await handleSellbirdSync(post({ ...validBody(), inbox: INBOX }), deps(fake));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, days: 2, meetings: 2, inbox: true });
+  const lookup = fake.queries.find((q) => q.table === "clients")!;
+  assert.deepEqual(lookup.filters, [["eq", "id", CLIENT_A]], "the internal flag is read for the token's client");
+  const upsert = fake.queries.find((q) => q.table === "hq_inbox_snapshot")!;
+  assert.equal(upsert.op, "upsert");
+  assert.deepEqual(upsert.payload, { client_id: CLIENT_A, waiting: 3, oldest_waiting_at: "2026-12-05T09:30:00Z", synced_at: NOW.toISOString() });
+  assert.deepEqual(upsert.options, { onConflict: "client_id" });
+});
+
+test("inbox: zero waiting with no timestamp is a valid snapshot", async () => {
+  const fake = fakeDb([], undefined, true);
+  const res = await handleSellbirdSync(post({ ...validBody(), inbox: { waiting: 0, oldest_waiting_at: null } }), deps(fake));
+  assert.equal(res.status, 200);
+  assert.deepEqual((fake.queries.find((q) => q.table === "hq_inbox_snapshot")!.payload as Record<string, unknown>).waiting, 0);
+});
+
+test("inbox: a non-internal client's inbox is ignored completely, valid or not, with no error", async () => {
+  for (const inbox of [INBOX, { waiting: -1 }, "garbage", { waiting: 1, oldest_waiting_at: null, text: "SECRET" }]) {
+    const fake = fakeDb([], undefined, false);
+    const res = await handleSellbirdSync(post({ ...validBody(), inbox }), deps(fake));
+    assert.equal(res.status, 200, JSON.stringify(inbox));
+    assert.deepEqual(await res.json(), { ok: true, days: 2, meetings: 2 }, JSON.stringify(inbox));
+    assert.ok(!fake.queries.some((q) => q.table === "hq_inbox_snapshot"), JSON.stringify(inbox));
+  }
+});
+
+test("inbox: without an inbox field nothing extra is read or written", async () => {
+  const fake = fakeDb([], undefined, true);
+  await handleSellbirdSync(post(validBody()), deps(fake));
+  assert.ok(!fake.queries.some((q) => q.table === "clients" || q.table === "hq_inbox_snapshot"));
+});
+
+test("inbox: invalid values from the internal client are a 400, with no writes at all", async () => {
+  const cases: [string, unknown][] = [
+    ["negative", { waiting: -1, oldest_waiting_at: null }],
+    ["fractional", { waiting: 1.5, oldest_waiting_at: null }],
+    ["string count", { waiting: "3", oldest_waiting_at: null }],
+    ["too large", { waiting: 1_000_001, oldest_waiting_at: null }],
+    ["missing count", { oldest_waiting_at: null }],
+    ["missing timestamp", { waiting: 1 }],
+    ["bad timestamp", { waiting: 1, oldest_waiting_at: "yesterday" }],
+    ["future timestamp", { waiting: 1, oldest_waiting_at: "2026-12-08T12:00:00Z" }],
+    ["extra field (text)", { waiting: 1, oldest_waiting_at: null, preview: "SECRET REPLY" }],
+    ["not an object", 3],
+    ["null", null],
+  ];
+  for (const [label, inbox] of cases) {
+    const fake = fakeDb([], undefined, true);
+    const res = await handleSellbirdSync(post({ ...validBody(), inbox }), deps(fake));
+    assert.equal(res.status, 400, label);
+    assert.deepEqual(fake.writes(), [], label);
+  }
+});
+
+test("inbox: a failed client lookup or snapshot write is a 500", async () => {
+  const lookupFails = fakeDb([], undefined, true);
+  const failingDb = {
+    from(table: string) {
+      if (table !== "clients") return lookupFails.db.from(table);
+      const builder: Record<string, unknown> = {
+        select: () => builder,
+        eq: () => builder,
+        maybeSingle: async () => ({ data: null, error: { code: "XX000", message: "boom" } }),
+      };
+      return builder;
+    },
+  };
+  const res = await handleSellbirdSync(post({ ...validBody(), inbox: INBOX }), { db: () => failingDb as never, limiter: new MemoryRateLimitStore(), now: () => NOW });
+  assert.equal(res.status, 500);
+  assert.deepEqual(lookupFails.writes(), []);
+
+  const writeFails = fakeDb([], "hq_inbox_snapshot", true);
+  assert.equal((await handleSellbirdSync(post({ ...validBody(), inbox: INBOX }), deps(writeFails))).status, 500);
+});
