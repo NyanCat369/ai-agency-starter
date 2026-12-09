@@ -12,10 +12,11 @@ import {
   setClientActive,
   type AdminDeps,
 } from "../lib/admin-clients.ts";
-import { resolveSelectedClient } from "../lib/admin-portal-data.ts";
+import { loadActiveClients, loadClientsForAdmin, resolveSelectedClient } from "../lib/admin-portal-data.ts";
 
 const CLIENT_A = "ca000000-0000-4000-8000-0000000000ca";
 const CLIENT_B = "cb000000-0000-4000-8000-0000000000cb";
+const JKM = "c0000000-0000-4000-8000-00000000004b";
 const USER = "a0000000-0000-4000-8000-00000000000a";
 const NEW_USER = "b0000000-0000-4000-8000-00000000000b";
 const ADMINS = ["admin@jkm.example"];
@@ -206,6 +207,21 @@ test("create client: a unique-violation race on insert is reported as a used slu
   assert.match((result as { message: string }).message, /already used/);
 });
 
+test("create client: the internal slug jkm is reserved, before any database use", async () => {
+  const fake = fakeDb(() => none);
+  const { d, dbCalls } = deps(fake);
+  const result = await createClientRecord(d, form({ name: "JKM", slug: "jkm" }));
+  assert.deepEqual(result, { status: "error", message: 'The slug "jkm" is reserved.' });
+  assert.equal(dbCalls(), 0);
+  assert.deepEqual(fake.queries, []);
+});
+
+test("create client: slugs that merely contain jkm are still allowed", async () => {
+  const fake = fakeDb(() => none);
+  const result = await createClientRecord(deps(fake).d, form({ name: "JKM Labs", slug: "jkm-labs" }));
+  assert.equal(result.status, "ok");
+});
+
 // ---------------------------------------------------------------------------
 // Activate / deactivate
 // ---------------------------------------------------------------------------
@@ -382,6 +398,15 @@ test("remove member: someone who isn't a member gets a clear error", async () =>
   });
 });
 
+test("add member: JKM's internal client is refused before any user is created", async () => {
+  const fake = fakeDb((q) => (clientFound(q) ? { data: { id: JKM, internal: true }, error: null } : none));
+  const result = await addClientMember(deps(fake).d, form({ clientId: JKM, email: "someone@client.example" }));
+  assert.deepEqual(result, { status: "error", message: "JKM's internal client can't have portal members." });
+  assert.deepEqual(fake.authCalls, []);
+  assert.ok(!fake.queries.some((q) => q.table === "client_members"));
+  assert.deepEqual(fake.queries[0], { table: "clients", op: "select", filters: [["id", JKM]] });
+});
+
 // ---------------------------------------------------------------------------
 // Sync tokens
 // ---------------------------------------------------------------------------
@@ -410,6 +435,13 @@ test("rotate token: an unknown client gets no token", async () => {
   assert.ok(!fake.queries.some((q) => q.op === "upsert"));
 });
 
+test("rotate token: JKM's internal client gets no token here", async () => {
+  const fake = fakeDb((q) => (clientFound(q) ? { data: { id: JKM, internal: true }, error: null } : none));
+  const result = await rotateSyncToken(deps(fake, { newToken: () => "never-used-token-0123456789abcdefghijklmn" }).d, form({ clientId: JKM }));
+  assert.deepEqual(result, { status: "error", message: "JKM's internal sync token can't be rotated here." });
+  assert.ok(!fake.queries.some((q) => q.op === "upsert"));
+});
+
 test("generated tokens are 32 random bytes, base64url, and differ each time", () => {
   const a = generateSyncToken();
   const b = generateSyncToken();
@@ -432,6 +464,48 @@ test("the ?client= switcher accepts only a well-formed slug of a listed client",
   for (const bad of [undefined, "", "unknown-msp", "ACME-IT", "acme-it ", ["acme-it"], CLIENT_A, "acme-it&range=7", "../acme-it"]) {
     assert.equal(resolveSelectedClient(bad, clients), null, JSON.stringify(bad));
   }
+});
+
+test("the ?client= switcher never selects JKM's internal client, even if it is listed", () => {
+  const clients = [
+    { id: JKM, slug: "jkm", name: "JKM Growth" },
+    { id: CLIENT_A, slug: "jkm-labs", name: "JKM Labs", internal: true },
+    { id: CLIENT_B, slug: "test-msp", name: "Test MSP", internal: false },
+  ];
+  assert.equal(resolveSelectedClient("jkm", clients), null);
+  assert.equal(resolveSelectedClient("jkm-labs", clients), null);
+  assert.equal(resolveSelectedClient("test-msp", clients)?.id, CLIENT_B);
+});
+
+// ---------------------------------------------------------------------------
+// Admin lists leave out the internal client
+// ---------------------------------------------------------------------------
+test("the switcher list asks only for active, non-internal clients", async () => {
+  const fake = fakeDb(() => ({ data: [{ id: CLIENT_A, slug: "acme-it", name: "Acme IT" }], error: null }));
+  assert.deepEqual(await loadActiveClients(fake.db as never), [{ id: CLIENT_A, slug: "acme-it", name: "Acme IT" }]);
+  assert.deepEqual(fake.queries, [{ table: "clients", op: "select", filters: [["active", true], ["internal", false]] }]);
+});
+
+test("the client admin list asks only for non-internal clients", async () => {
+  const fake = fakeDb(
+    (q) => {
+      if (q.table === "clients") return { data: [{ id: CLIENT_A, slug: "acme-it", name: "Acme IT", active: true, created_at: "2026-12-01T00:00:00Z" }], error: null };
+      if (q.table === "client_members") return { data: [{ client_id: CLIENT_A, user_id: USER }], error: null };
+      if (q.table === "client_sync_tokens") return { data: [], error: null };
+      return none;
+    },
+    { listUsers: () => ({ data: { users: [{ id: USER, email: "it@acme.example" }] }, error: null }) },
+  );
+  const rows = await loadClientsForAdmin(fake.db as never);
+  assert.deepEqual(rows.map((r) => r.slug), ["acme-it"]);
+  assert.deepEqual(rows[0].members, [{ userId: USER, email: "it@acme.example" }]);
+  assert.deepEqual(fake.queries.find((q) => q.table === "clients")?.filters, [["internal", false]]);
+});
+
+test("the admin list loaders are only reached through requireDashboardUser", () => {
+  const source = readFileSync(new URL("../lib/admin-portal-data.ts", import.meta.url), "utf8");
+  assert.match(source, /export async function getActiveClients\(\): Promise<ClientOption\[\]> \{\n  await requireDashboardUser\(\);\n  return loadActiveClients\(getSupabaseAdmin\(\)\);/);
+  assert.match(source, /export async function getClientsForAdmin\(\): Promise<AdminClientSummary\[\]> \{\n  await requireDashboardUser\(\);\n  return loadClientsForAdmin\(getSupabaseAdmin\(\)\);/);
 });
 
 // ---------------------------------------------------------------------------

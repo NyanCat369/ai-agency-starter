@@ -6,7 +6,8 @@ import "server-only";
 // code must never reach the service-role client (tests/portal-isolation.test.ts).
 
 import { z } from "zod";
-import { CLIENT_SLUG } from "@/lib/admin-clients";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { CLIENT_SLUG, INTERNAL_CLIENT_SLUG } from "@/lib/admin-clients";
 import { loadPortalMeetings, loadPortalStats, type PortalMeeting, type PortalRange, type PortalStats } from "@/lib/portal-data";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireDashboardUser } from "@/lib/supabase-auth";
@@ -25,18 +26,27 @@ export interface AdminClientSummary extends ClientOption {
   hasSyncToken: boolean;
 }
 
+// JKM's internal client (clients.internal) is left out of every list here.
+
 /** Active clients for the /dashboard switcher, by name. */
 export async function getActiveClients(): Promise<ClientOption[]> {
   await requireDashboardUser();
-  const { data, error } = await getSupabaseAdmin().from("clients").select("id, slug, name").eq("active", true).order("name");
+  return loadActiveClients(getSupabaseAdmin());
+}
+
+export async function loadActiveClients(db: Pick<SupabaseClient, "from">): Promise<ClientOption[]> {
+  const { data, error } = await db.from("clients").select("id, slug, name").eq("active", true).eq("internal", false).order("name");
   if (error) throw new Error("client list lookup failed");
   return (data ?? []) as ClientOption[];
 }
 
-/** The switcher's ?client= value, accepted only if it is a well-formed slug of a listed client. */
-export function resolveSelectedClient(value: unknown, clients: ClientOption[]): ClientOption | null {
-  if (typeof value !== "string" || !CLIENT_SLUG.test(value)) return null;
-  return clients.find((c) => c.slug === value) ?? null;
+/**
+ * The switcher's ?client= value, accepted only if it is a well-formed slug of a
+ * listed client, and never the internal JKM client.
+ */
+export function resolveSelectedClient(value: unknown, clients: (ClientOption & { internal?: boolean })[]): ClientOption | null {
+  if (typeof value !== "string" || !CLIENT_SLUG.test(value) || value === INTERNAL_CLIENT_SLUG) return null;
+  return clients.find((c) => c.slug === value && c.internal !== true) ?? null;
 }
 
 export async function getClientStatsForAdmin(clientId: string, range: PortalRange): Promise<PortalStats> {
@@ -52,10 +62,12 @@ export async function getClientMeetingsForAdmin(clientId: string): Promise<Porta
 /** Every client with its members' emails, last sync time and whether it has a sync token. */
 export async function getClientsForAdmin(): Promise<AdminClientSummary[]> {
   await requireDashboardUser();
-  const db = getSupabaseAdmin();
+  return loadClientsForAdmin(getSupabaseAdmin());
+}
 
+export async function loadClientsForAdmin(db: Pick<SupabaseClient, "from" | "auth">): Promise<AdminClientSummary[]> {
   const [clients, members, tokens, users] = await Promise.all([
-    db.from("clients").select("id, slug, name, active, created_at").order("name"),
+    db.from("clients").select("id, slug, name, active, created_at").eq("internal", false).order("name"),
     db.from("client_members").select("client_id, user_id"),
     db.from("client_sync_tokens").select("client_id"),
     db.auth.admin.listUsers({ page: 1, perPage: 1000 }),

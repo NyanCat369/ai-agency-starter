@@ -9,7 +9,7 @@ import {
 
 const ADMINS = ["admin@jkm.example"];
 const MEMBER = { id: "a0000000-0000-4000-8000-00000000000a", email: "it@client-a.example" };
-const CLIENT_A = { id: "ca000000-0000-4000-8000-0000000000ca", name: "Client A IT", slug: "client-a", active: true };
+const CLIENT_A = { id: "ca000000-0000-4000-8000-0000000000ca", name: "Client A IT", slug: "client-a", active: true, internal: false };
 
 interface FakeOptions {
   user?: { id: string; email?: string } | null;
@@ -103,6 +103,26 @@ test("an inactive client is signed out and sent to login with no_access", async 
   assert.equal(calls.signOut, 1);
 });
 
+test("JKM's internal client is signed out and sent to login with no_access", async () => {
+  const { client, calls } = fakeSession({
+    user: MEMBER,
+    membership: { client_id: CLIENT_A.id },
+    client: { ...CLIENT_A, slug: "jkm", internal: true },
+  });
+  assert.equal(await redirectTarget(resolvePortalUser(client, ADMINS)), "/portal/login?error=no_access");
+  assert.equal(calls.signOut, 1);
+});
+
+test("a client row without a readable internal flag is treated as no access", async () => {
+  const { client, calls } = fakeSession({
+    user: MEMBER,
+    membership: { client_id: CLIENT_A.id },
+    client: { ...CLIENT_A, internal: undefined } as unknown as typeof CLIENT_A,
+  });
+  assert.equal(await redirectTarget(resolvePortalUser(client, ADMINS)), "/portal/login?error=no_access");
+  assert.equal(calls.signOut, 1);
+});
+
 test("an allowlisted admin email goes to /dashboard and is not signed out", async () => {
   const { client, calls } = fakeSession({ user: { id: "ad000000-0000-4000-8000-0000000000ad", email: "Admin@JKM.example" } });
   assert.equal(await redirectTarget(resolvePortalUser(client, ADMINS)), "/dashboard");
@@ -122,7 +142,7 @@ test("a valid member gets their own client, looked up by their own user id", asy
   assert.equal(calls.signOut, 0);
   assert.deepEqual(calls.queries, [
     { table: "client_members", columns: "client_id", filters: [["user_id", MEMBER.id]] },
-    { table: "clients", columns: "id, name, slug, active", filters: [["id", CLIENT_A.id]] },
+    { table: "clients", columns: "id, name, slug, active, internal", filters: [["id", CLIENT_A.id]] },
   ]);
 });
 

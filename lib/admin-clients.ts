@@ -28,6 +28,8 @@ export interface AdminDeps {
 }
 
 export const CLIENT_SLUG = /^[a-z0-9-]{2,40}$/;
+/** JKM's own internal client (supabase/migrations/002). Never a portal client. */
+export const INTERNAL_CLIENT_SLUG = "jkm";
 
 const ClientId = z.uuid();
 const Email = z.string().trim().toLowerCase().email().max(320);
@@ -62,13 +64,15 @@ export function generateSyncToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-async function clientExists(db: Pick<SupabaseClient, "from">, clientId: string): Promise<boolean | null> {
-  const { data, error } = await db.from("clients").select("id").eq("id", clientId).maybeSingle();
+/** "missing", "internal" or "client"; null if the lookup failed. */
+async function clientKind(db: Pick<SupabaseClient, "from">, clientId: string): Promise<"missing" | "internal" | "client" | null> {
+  const { data, error } = await db.from("clients").select("id, internal").eq("id", clientId).maybeSingle();
   if (error) {
     logError("admin: client lookup failed", error);
     return null;
   }
-  return Boolean(data);
+  if (!data) return "missing";
+  return (data as { internal?: unknown }).internal === true ? "internal" : "client";
 }
 
 export async function createClientRecord(deps: AdminDeps, form: FormData): Promise<AdminActionState> {
@@ -76,6 +80,7 @@ export async function createClientRecord(deps: AdminDeps, form: FormData): Promi
   const parsed = CreateClientInput.safeParse(fields(form, ["name", "slug"]));
   if (!parsed.success) return fail("Enter a name and a slug of 2–40 lowercase letters, digits or hyphens.");
   const { name, slug } = parsed.data;
+  if (slug === INTERNAL_CLIENT_SLUG) return fail(`The slug "${slug}" is reserved.`);
   const db = deps.db();
 
   const existing = await db.from("clients").select("id").eq("slug", slug).maybeSingle();
@@ -138,9 +143,10 @@ export async function addClientMember(deps: AdminDeps, form: FormData): Promise<
   }
 
   const db = deps.db();
-  const exists = await clientExists(db, clientId);
-  if (exists === null) return fail("Couldn't add the member. Please try again.");
-  if (!exists) return fail("That client no longer exists.");
+  const kind = await clientKind(db, clientId);
+  if (kind === null) return fail("Couldn't add the member. Please try again.");
+  if (kind === "missing") return fail("That client no longer exists.");
+  if (kind === "internal") return fail("JKM's internal client can't have portal members.");
 
   // Create the user, or find them if the address is already registered.
   let userId: string | null = null;
@@ -221,9 +227,10 @@ export async function rotateSyncToken(deps: AdminDeps, form: FormData): Promise<
   const { clientId } = parsed.data;
   const db = deps.db();
 
-  const exists = await clientExists(db, clientId);
-  if (exists === null) return fail("Couldn't rotate the token. Please try again.");
-  if (!exists) return fail("That client no longer exists.");
+  const kind = await clientKind(db, clientId);
+  if (kind === null) return fail("Couldn't rotate the token. Please try again.");
+  if (kind === "missing") return fail("That client no longer exists.");
+  if (kind === "internal") return fail("JKM's internal sync token can't be rotated here.");
 
   const token = (deps.newToken ?? generateSyncToken)();
   const { error } = await db

@@ -53,14 +53,16 @@ export async function resolvePortalUser(
   if (membership.error) throw new Error("portal membership lookup failed");
   const clientId: string | undefined = membership.data?.client_id;
 
-  let client: { id: string; name: string; slug: string; active: boolean } | null = null;
+  let client: { id: string; name: string; slug: string; active: boolean; internal?: boolean } | null = null;
   if (clientId) {
-    const result = await supabase.from("clients").select("id, name, slug, active").eq("id", clientId).maybeSingle();
+    const result = await supabase.from("clients").select("id, name, slug, active, internal").eq("id", clientId).maybeSingle();
     if (result.error) throw new Error("portal client lookup failed");
     client = result.data;
   }
 
-  if (!client || client.active !== true || !user.email) {
+  // JKM's internal client is never a portal client (the database already
+  // refuses such memberships; this is the third layer).
+  if (!client || client.active !== true || client.internal !== false || !user.email) {
     // Revokes the session with Supabase. During a Server Component render the
     // cookie itself can't be cleared (Next.js only sets cookies in Server
     // Functions and Route Handlers), but the revoked session can't be refreshed
