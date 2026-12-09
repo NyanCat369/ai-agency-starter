@@ -24,6 +24,17 @@ Leak test for staging: `supabase/tests/002_internal_client_leak_test.sql`.
 
 **Deploy order:** run migration 002 before deploying this code. The app now selects and filters on `clients.internal`, so without the column the dashboard and portal fail closed (errors, no data).
 
+## HQ tables (step 4)
+
+`supabase/migrations/003_jkm_hq_tables.sql` (after 001 and 002): `hq_fx_rates` (EUR = 1 seeded), `hq_client_accounts`, `hq_prospects`, `hq_tasks`, `hq_checklist` (8 items seeded; a re-run keeps your progress), `hq_inbox_snapshot`, and enums `hq_currency`, `hq_account_status`, `hq_stage`.
+
+- **service_role only.** No grants to `anon` or `authenticated` (admins included) on any `hq_*` table or type. RLS is on with no policies; a re-run drops any policy added by hand. The app reads these tables only with the service-role client after `requireDashboardUser()`.
+- **Triggers:** `hq_client_accounts` refuses the internal client; `hq_inbox_snapshot` accepts only the internal client; a prospect's `meeting_id` must be a JKM (internal) meeting and its `client_id` a paying client; `stage_changed_at` is stamped on stage changes; a client with an account can't become internal, and the internal client can't stop being internal while it has an inbox snapshot.
+- **Money** is `numeric(10,2)` and never negative; the EUR rate is fixed at 1.
+- **Portal isolation:** `tests/portal-isolation.test.ts` fails if any portal file, or anything it imports, mentions `hq_` or is a `lib/hq-*` module.
+
+Leak test for staging: `supabase/tests/003_hq_tables_leak_test.sql`. **Run order on staging and production:** 001 (if not yet), 002, 003, then the three leak tests on staging.
+
 ## Routes (step 2)
 
 All under `app/dashboard/layout.tsx` (header "JKM HQ", nav, client switcher). Every page and the layout call `requireDashboardUser()` first (`tests/dashboard-shell.test.ts`).

@@ -71,6 +71,38 @@ export function findServiceRoleImports(entries: string[]): string[] {
   return [...new Set(violations)];
 }
 
+// JKM HQ data (hq_* tables, lib/hq-*) is admin-only and must never be reachable
+// from portal code, even read-only.
+const HQ_MENTION = /hq_/;
+const isHqModule = (file: string) => /^lib\/hq-[^/]+$/.test(rel(file));
+
+/** Every portal file, or file it imports (transitively), that mentions "hq_" or is a lib/hq-* module. */
+export function findHqReferences(entries: string[]): string[] {
+  const violations: string[] = [];
+  for (const entry of entries) {
+    const seen = new Set<string>();
+    const stack: string[][] = [[entry]];
+    while (stack.length) {
+      const chain = stack.pop()!;
+      const file = chain[chain.length - 1];
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const path = chain.map(rel).join(" -> ");
+      if (isHqModule(file)) {
+        violations.push(`${path} is an HQ module`);
+        continue;
+      }
+      const source = readFileSync(file, "utf8");
+      if (HQ_MENTION.test(source)) violations.push(`${path} mentions hq_`);
+      for (const [, specifier] of source.matchAll(SPECIFIERS)) {
+        const target = resolveImport(file, specifier);
+        if (target) stack.push([...chain, target]);
+      }
+    }
+  }
+  return [...new Set(violations)];
+}
+
 test("portal code never reaches the service-role client", () => {
   const entries = portalEntryFiles();
   for (const expected of ["lib/portal-auth.ts", "lib/portal-login.ts", "app/portal/page.tsx", "app/portal/login/actions.ts", "app/auth/confirm/route.ts"]) {
@@ -103,4 +135,20 @@ test("admin portal loaders are outside the portal scan, and the checker would fl
   assert.ok(!entries.some((f) => f.startsWith("app/dashboard/")));
   const admin = findServiceRoleImports([join(root, "lib", "admin-portal-data.ts")]);
   assert.ok(admin.some((v) => v === "lib/admin-portal-data.ts -> lib/supabase.ts"), admin.join("\n"));
+});
+
+test("portal code never mentions hq_ or imports lib/hq-*, directly or through another module", () => {
+  const entries = portalEntryFiles();
+  assert.ok(entries.length > 5, `found only ${entries.length} portal files`);
+  assert.deepEqual(findHqReferences(entries), []);
+});
+
+test("the HQ check catches HQ imports and hq_ mentions", () => {
+  // app/dashboard/page.tsx imports lib/hq-data.ts; the migration names hq_ tables.
+  const viaImport = findHqReferences([join(root, "app", "dashboard", "page.tsx")]);
+  assert.ok(viaImport.some((v) => v.startsWith("app/dashboard/page.tsx -> ") && v.endsWith(" -> lib/hq-data.ts is an HQ module")), viaImport.join("\n"));
+  const direct = findHqReferences([join(root, "lib", "hq-data.ts")]);
+  assert.deepEqual(direct, ["lib/hq-data.ts is an HQ module"]);
+  const mention = findHqReferences([join(root, "supabase", "migrations", "003_jkm_hq_tables.sql")]);
+  assert.ok(mention.some((v) => v === "supabase/migrations/003_jkm_hq_tables.sql mentions hq_"), mention.join("\n"));
 });
